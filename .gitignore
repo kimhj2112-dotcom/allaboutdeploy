@@ -1,0 +1,6 @@
+.env
+data/
+__pycache__/
+*.tmp
+.ego-profile/
+.tv-tokens.json

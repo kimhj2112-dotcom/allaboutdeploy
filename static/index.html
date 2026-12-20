@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ALLABOUTDEPLOY · 배포 작업실</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600&family=Black+Han+Sans&family=Do+Hyeon&family=Jua&family=Nanum+Myeongjo:wght@800&family=Nanum+Pen+Script&family=Gowun+Dodum&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark">ALL<b>ABOUT</b>DEPLOY</span>
+      <span class="tagline">만든 것을, 올릴 곳으로.</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="studio" type="button">배포하기</button>
+      <button class="tab" data-tab="thumbs" type="button">썸네일 제작</button>
+      <button class="tab" data-tab="places" type="button">배포처 · 계정 · 사전 준비</button>
+      <button class="tab" data-tab="history" type="button">배포 기록</button>
+    </nav>
+    <div class="top-right">
+      <div id="lights" class="lights"></div>
+      <button id="tvBtn" class="icon-btn" type="button" title="TV로 보기 — 같은 와이파이·핫스팟의 스마트 TV에 띄우기" aria-label="TV로 보기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/><path d="M6 13.5a3 3 0 0 1 3 3M6 10.5a6 6 0 0 1 6 6"/>
+        </svg>
+        <span>TV로 보기</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= 배포하기 ================= -->
+  <main id="tab-studio" class="pane studio">
+    <section class="library">
+      <div class="lib-head">
+        <h2>내 콘텐츠</h2>
+        <button id="addCustom" class="btn ghost small" type="button">＋ 직접 추가</button>
+      </div>
+      <div id="kindFilter" class="chips"></div>
+      <input id="search" class="search" type="search" placeholder="제목 검색">
+      <p id="libErrors" class="lib-errors" hidden></p>
+      <ul id="items" class="items"></ul>
+    </section>
+
+    <section id="detail" class="detail">
+      <div class="empty">
+        <p class="kicker">STEP 1</p>
+        <h1>왼쪽에서 올릴 콘텐츠를 고르세요</h1>
+        <p>makemusic · makelong · makeshort · higsmake · trendblog 에서 만든 결과와 드라이브 writebetter 글을 자동으로 불러옵니다.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 썸네일 제작 ================= -->
+  <main id="tab-thumbs" class="pane thumbs" hidden>
+    <div class="tb-grid">
+      <!-- 왼쪽: 콘텐츠 · 크기 · 배경 · 구성 -->
+      <section class="tb-side">
+        <div class="tb-box">
+          <p class="kicker">① 콘텐츠</p>
+          <select id="tbItem"></select>
+          <p id="tbItemHint" class="hint"></p>
+        </div>
+        <div class="tb-box">
+          <p class="kicker">② 크기</p>
+          <div id="tbPresets" class="tb-presets"></div>
+        </div>
+        <div class="tb-box">
+          <p class="kicker">③ 배경</p>
+          <div class="tb-row">
+            <button class="btn ghost small" type="button" data-bg="orig">원래 썸네일</button>
+            <button class="btn ghost small" type="button" data-bg="upload">사진 올리기</button>
+            <button class="btn ghost small" type="button" data-bg="gradient">그라데이션</button>
+            <button class="btn ghost small" type="button" data-bg="color">단색</button>
+          </div>
+          <div id="tbFrame" class="tb-frame" hidden>
+            <video id="tbVideo" muted preload="metadata" controls></video>
+            <div class="tb-row"><button class="btn small" type="button" id="tbFrameBg">이 장면을 배경으로</button><button class="btn ghost small" type="button" id="tbFrameLayer">사진으로 넣기</button></div>
+          </div>
+          <div id="tbBgProps" class="tb-props"></div>
+          <details class="tb-gen">
+            <summary class="hint">✨ 제미나이로 배경 만들기</summary>
+            <textarea id="tbGenPrompt" rows="3" placeholder="예: 어두운 작업실 책상 위 노트북, 주황 조명, 영화 같은 느낌"></textarea>
+            <button class="btn small" type="button" id="tbGenBtn">배경 생성</button>
+            <p class="hint">글자 없는 배경을 만들어 깔아 줍니다. 생성 이미지는 AI 표시 대상이 될 수 있어요.</p>
+          </details>
+          <input type="file" id="tbFile" accept="image/*" hidden>
+        </div>
+        <div class="tb-box">
+          <p class="kicker">④ 구성 (레이아웃)</p>
+          <div id="tbLayouts" class="tb-layouts"></div>
+          <p class="hint">글자는 지금 적힌 문구를 그대로 옮깁니다.</p>
+        </div>
+      </section>
+
+      <!-- 가운데: 캔버스 -->
+      <section class="tb-stage">
+        <div class="tb-toolbar">
+          <button class="btn ghost small" type="button" data-add="text">＋ 글자</button>
+          <button class="btn ghost small" type="button" data-add="image">＋ 사진</button>
+          <button class="btn ghost small" type="button" data-add="badge">＋ 동그라미 딱지</button>
+          <button class="btn ghost small" type="button" data-add="rect">＋ 띠 · 상자</button>
+          <button class="btn ghost small" type="button" data-add="arrow">＋ 화살표</button>
+          <span class="tb-sp"></span>
+          <label class="check"><input type="checkbox" id="tbGuide" checked> 가림 영역</label>
+          <button class="btn ghost small" type="button" id="tbUndo" title="되돌리기 (Ctrl+Z)">↶</button>
+          <button class="btn ghost small" type="button" id="tbRedo" title="다시 (Ctrl+Shift+Z)">↷</button>
+        </div>
+        <div id="tbWrap" class="tb-wrap">
+          <canvas id="tbCanvas" width="1280" height="720"></canvas>
+          <canvas id="tbOverlay" width="1280" height="720"></canvas>
+        </div>
+        <p class="hint">글자·사진을 끌어서 옮기고, 고른 것 위에서 <b>마우스 휠</b>로 크기 조절 · <b>Delete</b> 삭제 · 방향키로 미세 이동 · 사진을 끌어다 놓거나 <b>Ctrl+V</b> 로 붙여넣기.</p>
+        <div class="tb-save">
+          <div class="tb-minis"><div><canvas id="tbMini1"></canvas><span class="hint">휴대폰 검색 크기</span></div><div><canvas id="tbMini2"></canvas><span class="hint">추천 영상 옆 크기</span></div></div>
+          <div class="tb-save-btns">
+            <label class="check"><input type="checkbox" id="tbUse" checked> 저장하면 이 콘텐츠의 <b id="tbSlotName">대표 썸네일</b>로 쓰기</label>
+            <div class="tb-row">
+              <button class="btn accent" type="button" id="tbSave">💾 저장</button>
+              <button class="btn ghost" type="button" id="tbDownload">⬇ 내려받기</button>
+              <button class="btn ghost" type="button" id="tbNew">새로 시작</button>
+            </div>
+            <p id="tbSaveMsg" class="hint"></p>
+          </div>
+        </div>
+        <div class="tb-box">
+          <div class="card-head"><h2>저장한 썸네일</h2><span class="hint">'사용 중' 표시가 붙은 것이 배포할 때 올라갑니다 (가로 = 대표 썸네일, 세로 = 숏폼·릴스 커버)</span></div>
+          <div id="tbSaved" class="tb-saved"></div>
+        </div>
+      </section>
+
+      <!-- 오른쪽: 레이어 · 속성 -->
+      <section class="tb-side">
+        <div class="tb-box">
+          <p class="kicker">레이어 (위가 앞)</p>
+          <ul id="tbLayers" class="tb-layers"></ul>
+        </div>
+        <div class="tb-box">
+          <p class="kicker">고른 것 고치기</p>
+          <div id="tbProps" class="tb-props"><p class="hint">캔버스에서 글자나 사진을 누르세요.</p></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 아래: 제미나이 추천 · 참고 -->
+    <div class="tb-bottom">
+      <section class="card">
+        <div class="card-head"><h2>✨ 제미나이 추천 (웹 검색 + 유튜브 인기 썸네일 분석)</h2>
+          <button class="btn accent small" type="button" id="tbIdeasBtn">🔎 이 콘텐츠로 추천 받기</button></div>
+        <p class="hint">구글 검색으로 요즘 이 분야 썸네일 경향을 찾고, 비슷한 인기 영상 썸네일을 제미나이가 직접 보고 문구·배치·색을 4가지 제안합니다. 「적용」을 누르면 캔버스에 바로 들어갑니다.</p>
+        <div id="tbIdeas"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>📚 참고 자료 (templitselec)</h2><span id="tbRefsHint" class="hint"></span></div>
+        <div id="tbTips" class="tb-tips"></div>
+        <div id="tbRefs" class="tb-refs"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================= 배포처 · 계정 ================= -->
+  <main id="tab-places" class="pane" hidden>
+    <section class="places-intro">
+      <h1>배포처와 계정</h1>
+      <p>기본은 <b>ego 브라우저에 로그인된 내 계정</b>으로 올립니다. 다른 채널·블로그·페이지에 올리려면 아래에 그 주소를 계정으로 등록하세요. 메일은 받는 사람 주소를 등록합니다.</p>
+      <form id="accForm" class="acc-form">
+        <select id="accPlatform" required></select>
+        <input id="accName" placeholder="이름 (예: 회사 채널)" maxlength="60">
+        <input id="accUrl" placeholder="https://… 또는 메일 주소" required>
+        <button class="btn" type="submit">계정 추가</button>
+      </form>
+      <p id="accHint" class="hint"></p>
+      <p id="accMsg" class="hint error" hidden></p>
+    </section>
+    <section class="setup-common">
+      <h2>공통 사전 준비 (한 번만)</h2>
+      <ol>
+        <li><b>작업용 ego 브라우저</b>: <code>start.bat</code> 이 원격 디버깅(9222) 창을 엽니다. 그 창에서 유튜브 · 네이버 · 구글 · 틱톡 · 인스타 · 페북 · 스레드 · meta.ai 에 <b>한 번씩 로그인</b>해 두세요. 에이전트는 비밀번호를 입력하지 않습니다.</li>
+        <li><b>Paseo</b>: <code>npm i -g @getpaseo/cli</code> + 데몬 실행. '에이전트로 올리기'가 Claude 에이전트를 띄웁니다.</li>
+        <li><b>키</b>: 사용자 환경변수 <code>GEMINI_API_KEY</code>(웹·유튜브 조사), <code>.env</code> 의 <code>ANTHROPIC_API_KEY</code>(Claude 통합. 없으면 제미나이가 대신 통합).</li>
+        <li><b>구글 드라이브 데스크톱 앱</b>: 메모지는 <code>G:\내 드라이브\allaboutdeploy</code> 에 저장됩니다. 음악은 <code>G:\내 드라이브\music</code> 에서 불러옵니다.</li>
+        <li><b>AI 생성 표시</b>: 사실적인 AI 영상·음악은 플랫폼마다 표시 의무가 있습니다. 에이전트는 표시 옵션을 자동으로 켭니다.</li>
+        <li><b>처음 몇 번은 '게시 직전에 멈춤'</b>으로 확인한 뒤 '끝까지 게시'를 쓰세요.</li>
+      </ol>
+    </section>
+    <section id="placeList" class="place-list"></section>
+  </main>
+
+  <!-- ================= 배포 기록 ================= -->
+  <main id="tab-history" class="pane" hidden>
+    <div class="history-head">
+      <h1>배포 기록</h1>
+      <button id="castBoard" class="btn ghost small" type="button">📺 현황판을 TV로</button>
+    </div>
+    <table class="history">
+      <thead><tr><th>시각</th><th>콘텐츠</th><th>배포처</th><th>방식</th><th>상태</th><th>결과</th></tr></thead>
+      <tbody id="deployRows"></tbody>
+    </table>
+  </main>
+
+  <!-- ================= 준비 / 올리기 대화창 ================= -->
+  <dialog id="pkgDialog" class="dlg wide">
+    <form method="dialog" class="dlg-head"><p class="kicker" id="pkgKicker">올리기 준비</p><button class="x" aria-label="닫기">×</button></form>
+    <div id="pkgBody"></div>
+  </dialog>
+
+  <!-- ================= 직접 추가 ================= -->
+  <dialog id="customDialog" class="dlg">
+    <form method="dialog" class="dlg-head"><p class="kicker">콘텐츠 직접 추가</p><button class="x" aria-label="닫기">×</button></form>
+    <form id="customForm" class="stack">
+      <label>종류 <select name="kind" required>
+        <option value="text">작성된 글</option><option value="blog">블로그 글</option><option value="short">숏폼 영상</option>
+        <option value="longform">롱폼 영상</option><option value="music">음악</option></select></label>
+      <label>제목 <input name="title" required maxlength="200"></label>
+      <label>주제 (정보 수집에 씀) <input name="topic" maxlength="200"></label>
+      <label>설명 <textarea name="description" rows="3"></textarea></label>
+      <label>본문 (글 · 가사) <textarea name="body" rows="6"></textarea></label>
+      <label>해시태그 <input name="hashtags" placeholder="#태그1 #태그2"></label>
+      <label>파일 경로 (한 줄에 하나, 탐색기에서 Shift+우클릭 › 경로로 복사) <textarea name="files" rows="2" placeholder="C:\Users\T470\Videos\clip.mp4"></textarea></label>
+      <label class="check"><input type="checkbox" name="ai_generated"> AI로 만든 콘텐츠</label>
+      <p id="customMsg" class="hint error" hidden></p>
+      <button class="btn" type="submit">추가</button>
+    </form>
+  </dialog>
+
+  <!-- ================= TV로 보기 ================= -->
+  <dialog id="tvDialog" class="dlg">
+    <form method="dialog" class="dlg-head"><p class="kicker">TV로 보기</p><button class="x" aria-label="닫기">×</button></form>
+    <p id="tvSent" class="tv-sent"></p>
+    <div class="tv-what" id="tvWhat"></div>
+    <div id="tvNet" class="tv-netline"></div>
+    <div id="tvPanel"></div>
+    <details class="tv-help">
+      <summary class="kicker">TV가 목록에 없을 때 · IP 직접 입력</summary>
+      <ol>
+        <li>TV를 켜고, 노트북과 TV를 <b>같은 와이파이</b>에 연결하세요. 밖에서는 휴대폰 핫스팟에 둘 다 연결합니다. 블루투스로는 화면이 전송되지 않습니다.</li>
+        <li>삼성 TV: 설정 › 일반 › 외부 기기 관리자 › 기기 연결 관리자에서 '액세스 알림'을 켜 두세요.</li>
+        <li>TV의 IP 주소(TV 설정 › 일반 › 네트워크 › 네트워크 상태 › IP 설정)를 아래에 넣고 연결할 수도 있습니다.</li>
+        <li>어떤 TV든 TV 인터넷 앱에서 <code id="tvUrl">http://&lt;노트북 IP&gt;:8780/tv</code> 를 한 번 열어 두면, 이후 'TV로 보기'를 누를 때마다 자동으로 바뀝니다.</li>
+      </ol>
+      <form id="tvManual" class="tv-manual"><input id="tvManualIp" placeholder="예: 192.168.0.23" inputmode="decimal"><button class="btn ghost" type="submit">이 IP로 연결</button></form>
+    </details>
+  </dialog>
+
+  <!-- ================= 메모지 (구글 드라이브 allaboutdeploy 폴더) ================= -->
+  <aside id="memo" class="memo" aria-label="메모지">
+    <div id="memoHandle" class="memo-head" title="끌어서 좌우로 이동">
+      <span class="memo-label">✎ 메모 · 드라이브 allaboutdeploy</span>
+      <button id="memoToggle" class="memo-toggle" type="button" aria-label="접기" title="접기">–</button>
+    </div>
+    <form id="memoForm" class="memo-body">
+      <input id="memoTitle" type="text" placeholder="제목" maxlength="200" autocomplete="off">
+      <textarea id="memoText" rows="7" placeholder="배포 아이디어, 계정 정보 위치, 할 일…"></textarea>
+      <label class="memo-link"><input id="memoLink" type="checkbox" checked> 지금 고른 콘텐츠 함께 적기</label>
+      <div class="memo-foot">
+        <span id="memoStatus" class="memo-status"></span>
+        <button id="memoSave" class="btn small" type="submit">저장</button>
+      </div>
+    </form>
+  </aside>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+  <script src="/thumb.js"></script>
+</body>
+</html>

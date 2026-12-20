@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ALLABOUTDEPLOY TV</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=IBM+Plex+Mono:wght@600&display=swap" rel="stylesheet">
+  <style>
+    /* 3m 거리에서 읽히도록 큰 글씨. 인터넷 없는 핫스팟에서도 글꼴만 기본으로 바뀔 뿐 동작 */
+    html, body { margin: 0; background: #f6f5f1; color: #12172b; font-family: "Noto Sans KR", sans-serif; }
+    .bar { background: #12172b; color: #fff; display: flex; justify-content: space-between; align-items: baseline; padding: 18px 48px; }
+    .mark { font: 900 30px "Noto Sans KR", sans-serif; letter-spacing: .04em; }
+    .mark b { color: #ff5b2e; }
+    .live { font: 600 18px "IBM Plex Mono", monospace; color: #aab0c6; }
+    main { padding: 40px 64px 120px; }
+    .kicker { font: 600 20px "IBM Plex Mono", monospace; letter-spacing: .1em; color: #8a8fa3; margin: 0 0 12px; }
+    h1 { font: 900 56px/1.15 "Noto Sans KR", sans-serif; margin: 0 0 20px; }
+    h2 { font: 900 34px "Noto Sans KR", sans-serif; border-top: 3px solid #12172b; padding-top: 16px; margin: 44px 0 20px; }
+    .lead { font-size: 28px; line-height: 1.6; max-width: 1500px; }
+    .grid { display: flex; flex-wrap: wrap; margin: 0 -12px; }
+    .cardw { width: 50%; padding: 12px; box-sizing: border-box; }
+    .card { background: #fff; border-radius: 14px; padding: 24px 28px; height: 100%; box-sizing: border-box; }
+    .card h3 { font: 900 30px "Noto Sans KR", sans-serif; margin: 0 0 10px; }
+    .t { font-size: 26px; font-weight: 700; margin: 0 0 10px; }
+    .d { font-size: 22px; line-height: 1.55; color: #4a5068; white-space: pre-wrap; max-height: 300px; overflow: hidden; }
+    .tags { font: 600 20px "IBM Plex Mono", monospace; color: #2c43b8; margin: 10px 0; }
+    .time { font-size: 22px; margin: 8px 0; }
+    ul { font-size: 24px; line-height: 1.55; padding-left: 32px; margin: 8px 0; }
+    .w li { color: #c62839; }
+    .pr { float: right; font: 600 18px "IBM Plex Mono", monospace; background: #ff5b2e; color: #fff; padding: 4px 12px; border-radius: 6px; }
+    .hero { display: flex; }
+    .hero .media { width: 46%; margin-right: 40px; }
+    .hero video, .hero img { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; }
+    .hero audio { width: 100%; margin-top: 16px; }
+    .hero .info { flex: 1; }
+    .body { font-size: 26px; line-height: 1.7; white-space: pre-wrap; background: #fff; padding: 28px; border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 24px; background: #fff; }
+    td, th { padding: 16px 18px; border-bottom: 1px solid #e3e5ec; text-align: left; }
+    th { font: 600 18px "IBM Plex Mono", monospace; color: #8a8fa3; }
+    .st { font-weight: 700; }
+    .st.published { color: #138a52; } .st.ready, .st.running, .st.queued, .st.starting { color: #b7791f; } .st.failed, .st.login_needed, .st.check { color: #c62839; }
+    .wait { display: flex; flex-direction: column; justify-content: center; min-height: 70vh; }
+    .wait h1 { font-size: 72px; }
+    .wait p { font-size: 30px; color: #8a8fa3; }
+    .err { color: #ff5b2e; }
+  </style>
+</head>
+<body>
+  <div class="bar"><span class="mark">ALL<b>ABOUT</b>DEPLOY</span><span id="live" class="live">연결 중…</span></div>
+  <main id="main">
+    <div class="wait"><p class="kicker">TV MODE</p><h1>준비 완료</h1><p>노트북에서 'TV로 보기'를 누르면 배포 브리핑 · 콘텐츠 · 현황판이 여기에 표시됩니다.</p></div>
+  </main>
+  <script src="/tv.js"></script>
+</body>
+</html>

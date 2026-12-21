@@ -218,7 +218,12 @@ def open_folder():
     i = sources.get((request.get_json(force=True) or {}).get("id", ""))
     if not i or not i.get("folder") or not Path(i["folder"]).is_dir():
         return err("폴더를 찾을 수 없습니다.", 404)
-    os.startfile(i["folder"])  # 이 PC의 탐색기에서 열림 → 업로드 창에 끌어다 놓기
+    if os.name == "nt":
+        os.startfile(i["folder"])  # 이 PC의 탐색기에서 열림 → 업로드 창에 끌어다 놓기
+    elif shutil.which("xdg-open"):
+        subprocess.Popen(["xdg-open", i["folder"]])
+    else:  # 화면 없는 리눅스 서버
+        return err(f"이 컴퓨터에서는 폴더 창을 열 수 없어요: {i['folder']}", 400)
     return jsonify(ok=True)
 
 

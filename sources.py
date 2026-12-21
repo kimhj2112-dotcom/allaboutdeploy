@@ -11,8 +11,8 @@ import os
 import re
 from pathlib import Path
 
-HOME = Path(os.getenv("ALLABOUT_HOME", r"C:\Users\T470"))
-DRIVE = Path(os.getenv("DRIVE_ROOT", r"G:\내 드라이브"))
+HOME = Path(os.getenv("ALLABOUT_HOME") or Path.home())
+DRIVE = Path(os.getenv("DRIVE_ROOT", r"G:\내 드라이브" if os.name == "nt" else Path.home() / "GoogleDrive"))
 ROOT = Path(__file__).resolve().parent
 CUSTOM_FILE = ROOT / "data" / "custom_items.json"
 

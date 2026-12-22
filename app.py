@@ -48,6 +48,18 @@ PACKAGES = DATA / "packages"
 PORT = int(os.getenv("PORT", 8780))
 MEMO_DIR = Path(os.getenv("MEMO_DIR", str(sources.DRIVE / "allaboutdeploy")))
 PROVIDER = os.getenv("ALLABOUT_PROVIDER", "claude")
+
+
+# 에이전트가 쓸 브라우저 — 윈도우 노트북은 ego 브라우저, 리눅스 PC는 Claude in Chrome.
+# 환경변수 AGENT_BROWSER=ego|chrome 으로 바꿀 수 있다.
+AGENT_BROWSER = os.environ.get("AGENT_BROWSER") or ("ego" if os.name == "nt" else "chrome")
+
+
+def pick_browser(text):
+    """프롬프트의 <!--ego-->…<!--/ego--> · <!--chrome-->…<!--/chrome--> 중 이 PC 쪽만 남긴다."""
+    drop = "chrome" if AGENT_BROWSER == "ego" else "ego"
+    text = re.sub(rf"<!--{drop}-->\n.*?<!--/{drop}-->\n", "", text, flags=re.S)
+    return re.sub(rf"<!--/?{AGENT_BROWSER}-->\n", "", text)
 MODE = os.getenv("ALLABOUT_MODE", "")  # 비우면 에이전트가 명령마다 Paseo 앱에서 허가를 묻는다. auto 면 묻지 않음
 COUPANG_NOTICE = "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
 lock = threading.Lock()
@@ -552,7 +564,7 @@ def _launch(job):
         _update_job(job["id"], status="starting", agent_id="dry-" + job["id"], started=datetime.now().isoformat(timespec="seconds"),
                     note="시험 모드 — 에이전트를 실행하지 않음 (tools/deploy_log.py 로 상태를 바꿔 보세요)")
         return
-    prompt = (ROOT / "prompts" / "deploy.md").read_text(encoding="utf-8")
+    prompt = pick_browser((ROOT / "prompts" / "deploy.md").read_text(encoding="utf-8"))
     for k, v in {"JOB_ID": job["id"], "PLATFORM": job["platform"], "PLATFORM_NAME": p["name"], "TARGET_URL": job["target"],
                  "PACKAGE": job["package"], "FINISH": job["finish"]}.items():
         prompt = prompt.replace("{{" + k + "}}", v)

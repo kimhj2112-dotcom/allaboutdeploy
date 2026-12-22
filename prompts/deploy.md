@@ -16,14 +16,36 @@ python tools/deploy_log.py {{JOB_ID}} --status running --note "<한 줄>"
 
 ## 먼저: uploadskill (빠른 작업 방식)
 **`uploadskill` 스킬**을 먼저 실행한다. 스킬 도구에 없으면 `C:\Users\T470\.claude\skills\uploadskill\SKILL.md` 를 직접 읽는다.
+<!--ego-->
+- `references/{{PLATFORM}}.md` 가 있으면 거기 적힌 셀렉터·순서·창(평소 ego / 9222 작업용 ego)을 **그대로** 따른다. 탐색 스냅샷을 다시 찍지 않는다.
+<!--/ego-->
+<!--chrome-->
 - `references/{{PLATFORM}}.md` 가 있으면 거기 적힌 화면 순서·셀렉터를 따른다. 브라우저는 이제 **Claude in Chrome** 이다 — 레퍼런스에 ego 스크립트·ego 창(평소 ego / 9222 작업용 ego)·`setInputFiles` 가 적혀 있으면 순서와 셀렉터만 참고하고 아래 1번의 크롬 도구로 같은 일을 한다. 그 레퍼런스는 이번 작업에서 크롬 방식(클릭 순서 · `find` 로 찾는 이름 · `file_upload` 쓰는 곳)으로 고쳐 쓴다.
+<!--/chrome-->
 - 레퍼런스가 없거나, 적힌 방법이 안 됐거나, 더 빠른 방법을 찾았으면 SKILL.md 6절대로 하고 `references/{{PLATFORM}}.md` 를 **작성하거나 고친다**. 이 단계는 필수다.
   - 고친 뒤에는 `--note "uploadskill 갱신: {{PLATFORM}}"` 을 남긴다.
   - 다른 플랫폼 파일은 건드리지 않는다.
+<!--ego-->
+- 한 화면 = 스크립트 1개로 묶는다. 선택 항목(썸네일·커버·자막)은 2번 실패하면 건너뛰고 ready 노트에 적는다.
+<!--/ego-->
+<!--chrome-->
 - 한 화면은 되도록 `form_input`·`javascript_tool` 한두 번으로 몰아서 채운다. 선택 항목(썸네일·커버·자막)은 2번 실패하면 건너뛰고 ready 노트에 적는다.
+<!--/chrome-->
 
 ## 규칙
 0. **시작하자마자** `--status running --note "시작"` 을 남기고, 단계가 바뀔 때마다(페이지 열기 · 파일 올림 · 문구 입력 · 태그 · 완료) 한 줄씩 남긴다. 사용자는 이 줄로 진행 상황을 본다.
+<!--ego-->
+1. `ego-browser` 스킬로 **로그인된 ego 브라우저**를 쓴다. 가이드는 처음 한 번만 읽는다. 읽은 내용은 `data/ego-guide.md` 에도 있다. 파일은 `setInputFiles` / `waitForFileChooser` 로 올린다.
+   다른 플랫폼에 올리는 배포 에이전트가 같은 ego 브라우저를 동시에 쓸 수 있다 → **내가 연 작업 공간(탭)만** 다루고 다른 탭은 건드리거나 닫지 않는다.
+   이 PC에는 ego 창이 두 개 켜져 있을 수 있다.
+   - 평소 쓰는 ego
+   - **작업용 ego 창**: 원격 디버깅 9222, writebase 프로필
+
+   어느 창에 그 플랫폼이 로그인돼 있는지는 uploadskill 레퍼런스를 따른다. 예: 유튜브=평소 ego, 인스타=9222.
+   두 창이 번갈아 응답하면, 처음 만든 작업 공간의 id 를 기억해 두고 **그 id 에 연결됐을 때만** 명령을 실행한다 (다른 창에 연결되면 다시 시도).
+2. **로그인 · 2단계 인증 · 캡차**가 나오면 `task.handOff()` 로 사용자에게 넘기고 `--status login_needed` 로 기록한 뒤 끝낸다. 비밀번호를 추측하거나 입력하지 않는다.
+<!--/ego-->
+<!--chrome-->
 1. 브라우저는 **Claude in Chrome**(사용자의 로그인된 크롬 · `mcp__claude-in-chrome__*` 도구)을 쓴다. ego-browser 는 쓰지 않는다.
    - 처음에 ToolSearch **한 번**으로 불러온다: `select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__javascript_tool,mcp__claude-in-chrome__file_upload`
    - 도구가 안 보이거나 "확장 연결 안 됨"·응답 없음이면 다시 시도하지 않는다. job 에 "크롬 확장 연결 필요 — 크롬을 켜고 Claude 확장을 연결하세요" 를 남기고 브라우저가 필요한 그 단계는 건너뛴다 (대체 방법이 없으면 `--status failed`).
@@ -34,8 +56,14 @@ python tools/deploy_log.py {{JOB_ID}} --status running --note "<한 줄>"
    - 다른 플랫폼에 올리는 배포 에이전트가 같은 크롬을 동시에 쓸 수 있다 → **내가 만든 탭 id 만** 다룬다.
    - 파일(영상·이미지·썸네일)은 패키지 `files` 의 절대 경로를 `file_upload` 로 넣는다.
 2. **로그인 · 2단계 인증 · 캡차**가 나오면 그 탭을 그대로 두고(사용자가 크롬에서 직접 처리) `--status login_needed` 로 기록한 뒤 끝낸다. 비밀번호를 추측하거나 입력하지 않는다.
+<!--/chrome-->
 3. 결제 · 광고(홍보 부스트) · 유료 기능 · 계약 동의 버튼은 누르지 않는다.
+<!--ego-->
+4. 마무리 방식이 "게시 직전에 멈춤"이면 제목 · 본문 · 파일 · 태그를 모두 넣고 **게시/발행/공유 버튼을 누르지 않고** 화면을 남겨 둔 채 `--status ready --note "ego 창에서 확인 후 직접 게시하세요"`.
+<!--/ego-->
+<!--chrome-->
 4. 마무리 방식이 "게시 직전에 멈춤"이면 제목 · 본문 · 파일 · 태그를 모두 넣고 **게시/발행/공유 버튼을 누르지 않고** 화면을 남겨 둔 채 `--status ready --note "크롬의 그 탭에서 확인 후 직접 게시하세요"`.
+<!--/chrome-->
    "끝까지 게시"면 게시하고 게시물 주소를 `--url` 로 남긴다. 유튜브 공개 범위는 패키지의 `privacy` 를 따른다.
 5. AI 생성 콘텐츠면(패키지 `ai_generated: true`) 플랫폼의 AI 표시 옵션을 켠다 (유튜브 '변경되거나 합성된 콘텐츠' → 예, 틱톡 'AI 생성 콘텐츠'). 아동용 아님.
 6. 같은 콘텐츠를 같은 곳에 두 번 올리지 않는다. 패키지 `already` 에 이 플랫폼 기록이 있으면 멈추고 `--status failed --note "이미 올린 기록 있음"`.
@@ -46,5 +74,10 @@ python tools/deploy_log.py {{JOB_ID}} --status running --note "<한 줄>"
 ## 끝나면
 0. uploadskill 레퍼런스를 갱신한다. 갱신할 내용이 없어도 `## 기록` 에 `날짜 작업ID: 걸린 시간` 한 줄은 남긴다.
 1. 상태를 기록한다 (위 명령).
+<!--ego-->
+2. ego 작업 공간은 결과(또는 게시 직전) 페이지만 남기고(`keep`) 닫는다.
+<!--/ego-->
+<!--chrome-->
 2. 내가 연 크롬 탭 중 결과(또는 게시 직전·로그인 필요) 페이지만 남기고 나머지는 `tabs_close_mcp` 로 닫는다.
+<!--/chrome-->
 3. 마지막 답변: 결과 한 줄 + 링크(있으면).

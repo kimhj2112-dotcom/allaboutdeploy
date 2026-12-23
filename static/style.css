@@ -383,3 +383,25 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
   .tb-grid { grid-template-columns: 1fr; }
   .tb-side { position: static; max-height: none; }
 }
+
+/* ---------- 자동 썸네일 확인 · 수정 ---------- */
+.at-imgs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin: 6px 0 14px; }
+.at-imgs figure { margin: 0; text-align: center; }
+.at-imgs img { display: block; max-height: 230px; max-width: 100%; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); background: #222; }
+.at-imgs figcaption { font-size: 12px; opacity: .75; margin-top: 4px; }
+.at-imgs.preview img { outline: 3px dashed #ffb400; outline-offset: 2px; }
+.at-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.at-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.at-form .full { grid-column: 1 / -1; }
+.at-form textarea { min-height: 54px; }
+.at-bg { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13px; }
+.at-drop { border: 2px dashed rgba(0,0,0,.25); border-radius: 8px; padding: 8px 12px; font-size: 12px; opacity: .8; }
+.at-drop.has { border-color: #1fd1a5; opacity: 1; }
+.at-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.at-redo { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,.12); }
+.at-redo textarea { width: 100%; min-height: 48px; }
+.thumb-mini { display: inline-flex; gap: 6px; vertical-align: middle; margin-right: 6px; }
+.thumb-mini img { height: 44px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); }
+.at-form .at-bg label { flex-direction: row; align-items: center; gap: 6px; }
+.at-form input[type=color] { height: 40px; padding: 2px 4px; cursor: pointer; }
+.at-drop input[type=file] { font-size: 12px; }

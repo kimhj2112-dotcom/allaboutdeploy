@@ -37,6 +37,7 @@ _load_env()
 import platforms  # noqa: E402
 import research  # noqa: E402
 import sources  # noqa: E402
+import thumbgen  # noqa: E402
 import thumbs  # noqa: E402
 import tv  # noqa: E402
 import tv_devices  # noqa: E402
@@ -548,6 +549,9 @@ def _merged(job):
         # 둘 다 "HH:MM 내용" 형식 → 시간순으로 합친다 (시각 없는 줄은 맨 앞)
         both = (job.get("log") or []) + (st.get("log") or [])
         job["log"] = sorted(both, key=lambda x: x[:5] if re.match(r"^\d\d:\d\d ", x) else "")
+    # 썸네일 작업: 「확인 후 올리기」면 사용자가 「이대로 올리기」를 누를 때까지 '확인 대기'
+    if job.get("platform") == "thumbnail" and job.get("review") and not job.get("approved") and job.get("status") == "published":
+        job = dict(job, status="review")
     return job
 
 
@@ -618,7 +622,8 @@ def _launch(job):
         work.mkdir(parents=True, exist_ok=True)
         prompt = _fill(pick_browser((ROOT / "prompts" / "thumb.md").read_text(encoding="utf-8")), {
             "JOB_ID": job["id"], "ITEM_ID": job["item_id"], "PACKAGE": job["package"], "SLOTS": ",".join(job["slots"]),
-            "TARGETS": job.get("targets_label", ""), "WORK_DIR": work, "TEMPLIT": thumbs.TEMPLIT})
+            "TARGETS": job.get("targets_label", "") or "(없음 — 썸네일만 다시 만들기)", "WORK_DIR": work, "TEMPLIT": thumbs.TEMPLIT,
+            "USER_NOTE": job.get("redo_note") or "(없음)", "PREV": job.get("prev_design") or "(첫 제작)"})
     else:
         prompt = _fill(pick_browser((ROOT / "prompts" / "deploy.md").read_text(encoding="utf-8")), {
             "JOB_ID": job["id"], "PLATFORM": job["platform"], "PLATFORM_NAME": p["name"], "TARGET_URL": job["target"],
@@ -678,7 +683,12 @@ def _queue_tick():
 
     def waiting(j):  # 같은 묶음의 썸네일 작업이 아직 안 끝났으면 기다린다 (실패해도 원래 썸네일로 진행)
         dep = by_id.get(j.get("after") or "")
-        return bool(dep) and dep["status"] in ACTIVE
+        if not dep:
+            return False
+        if dep["status"] in ACTIVE:
+            return True
+        # 「확인 후 올리기」면 실패했을 때도 사용자가 고르게 (고쳐서 다시 / 원래 썸네일로 올리기)
+        return bool(dep.get("review")) and not dep.get("approved") and dep["status"] in ("review", "failed", "check", "login_needed")
 
     queued = sorted((j for j in jobs if j["status"] == "queued" and not waiting(j)), key=lambda j: (j["created"], j.get("order", 0)))
     for j in queued[:max(0, PARALLEL - len(live))]:
@@ -716,7 +726,23 @@ def deploys():
                    mode=MODE or "default")
 
 
-def _make_jobs(item, targets, finish, privacy, auto_thumb=False):
+def _thumb_job(item, slots, batch, names="", review=False, note=""):
+    """썸네일 자동 제작 작업 하나 (배포 묶음의 맨 앞, 또는 「AI로 다시 만들기」 단독)."""
+    tid = f"{batch}-th"
+    pkg_path = PACKAGES / f"{tid}.json"
+    write_json(pkg_path, {"item_id": item["id"], "title": item["title"], "kind": item["kind"], "description": item.get("description", ""),
+                          "hashtags": item.get("hashtags", []), "body": (item.get("body") or "")[:4000], "files": item.get("files", []),
+                          "slots": slots})
+    first = f"썸네일을 먼저 만들고{' 확인을 받은 뒤' if review else ''} {names}에 올립니다" if names else "썸네일만 다시 만듭니다"
+    return {"id": tid, "batch": batch, "order": -1, "item_id": item["id"], "title": item["title"], "platform": THUMB_PLATFORM,
+            "platform_name": "🎨 썸네일 자동 제작", "mode": "thumb", "finish": "크롬 · 메타 AI · 제미나이",
+            "target": " · ".join(slots), "slots": slots, "targets_label": names, "package": str(pkg_path), "review": review,
+            "redo_note": note, "prev_design": _prev_design(item["id"]),
+            "created": datetime.now().isoformat(timespec="seconds"), "status": "queued",
+            "log": [f"{datetime.now():%H:%M} {first}"] + ([f"{datetime.now():%H:%M} 요청: {note}"] if note else [])}
+
+
+def _make_jobs(item, targets, finish, privacy, auto_thumb=False, review=True):
     """targets: [{"platform", "account"}] → 플랫폼마다 작업 하나. 에이전트 작업은 대기열로."""
     batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     finish_label = "끝까지 게시" if finish == "publish" else "게시 직전에 멈춤"
@@ -761,17 +787,10 @@ def _make_jobs(item, targets, finish, privacy, auto_thumb=False):
     agent_jobs = [j for j in new if j["status"] == "queued"]
     slots = thumb_slots(item, [j["platform"] for j in agent_jobs]) if auto_thumb and AUTO_THUMB and agent_jobs else []
     if slots:
-        tid = f"{batch}-th"
-        pkg_path = PACKAGES / f"{tid}.json"
-        write_json(pkg_path, {"item_id": item["id"], "title": item["title"], "kind": item["kind"], "description": item.get("description", ""),
-                              "hashtags": item.get("hashtags", []), "body": (item.get("body") or "")[:4000], "files": item.get("files", []),
-                              "targets": [j["platform"] for j in agent_jobs], "slots": slots})
         names = ", ".join(j["platform_name"] for j in agent_jobs)
-        new.insert(0, {"id": tid, "batch": batch, "order": -1, "item_id": item["id"], "title": item["title"], "platform": THUMB_PLATFORM,
-                       "platform_name": "🎨 썸네일 자동 제작", "mode": "thumb", "finish": "크롬 · 메타 AI · 제미나이",
-                       "target": " · ".join(slots), "slots": slots, "targets_label": names, "package": str(pkg_path),
-                       "created": datetime.now().isoformat(timespec="seconds"), "status": "queued",
-                       "log": [f"{datetime.now():%H:%M} 썸네일을 먼저 만들고 {names}에 올립니다"]})
+        th = _thumb_job(item, slots, batch, names, review)
+        tid = th["id"]
+        new.insert(0, th)
         for j in agent_jobs:
             j["after"] = tid
             j["log"].append(f"{datetime.now():%H:%M} 썸네일 제작이 끝나면 시작합니다")
@@ -791,7 +810,8 @@ def deploy_batch():
     if not item:
         return err("콘텐츠를 찾을 수 없습니다.", 404)
     try:
-        batch, jobs = _make_jobs(item, b.get("targets") or [], b.get("finish"), b.get("privacy"), bool(b.get("auto_thumb")))
+        batch, jobs = _make_jobs(item, b.get("targets") or [], b.get("finish"), b.get("privacy"), bool(b.get("auto_thumb")),
+                                 b.get("thumb_review", True) is not False)
     except ValueError as e:
         return err(str(e))
     return jsonify(batch=batch, deploys=jobs, parallel=PARALLEL), 201
@@ -859,6 +879,161 @@ def mark_deploy(job_id):
                         st["url"] = b["url"].strip()
                     write_json(sf, st)
         write_json(DEPLOYS, jobs)
+    return jsonify(ok=True)
+
+
+# ---------------- 자동 썸네일: 확인 · 문구/이미지 수정 · 다시 만들기 ----------------
+def _auto_state(item_id):
+    """지금 이 콘텐츠에 붙어 있는 썸네일(크기별)과 마지막 자동 디자인."""
+    used = {}
+    for t in thumbs.list_for(item_id):
+        for slot in t["used_as"]:
+            used.setdefault(slot, t)
+    latest = max((t for t in used.values() if (t.get("design") or {}).get("auto")), key=lambda t: t["created"], default=None)
+    sizes = []
+    for slot, t in used.items():
+        d = t.get("design") or {}
+        sizes.append(d.get("slot") or {"thumb": "thumb:youtube" if t.get("preset") == "youtube" else "thumb:blog"}.get(slot, slot))
+    return used, (latest or {}).get("design"), sizes
+
+
+def _prev_design(item_id):
+    d = _auto_state(item_id)[1]
+    if not d:
+        return ""
+    return f"구성 {d.get('layout')} · 큰 글자 \"{d.get('headline', '').replace(chr(10), ' / ')}\" · 작은 글 \"{d.get('sub', '')}\" · 강조색 {d.get('color')} · 템플릿 {d.get('template') or '-'}"
+
+
+def _thumb_jobs(item_id):
+    return sorted((j for j in all_deploys() if j["item_id"] == item_id and j["platform"] == THUMB_PLATFORM), key=lambda j: j["created"])
+
+
+@app.get("/api/autothumb")
+def autothumb_get():
+    item = sources.get(request.args.get("item", ""))
+    if not item:
+        return err("콘텐츠를 찾을 수 없습니다.", 404)
+    used, design, sizes = _auto_state(item["id"])
+    job = (_thumb_jobs(item["id"]) or [None])[-1]
+    originals = [f["path"] for f in item.get("files", []) if f.get("role") in ("thumb", "image") and not f.get("custom")]
+    if not originals and item.get("original_thumb"):
+        originals = [item["original_thumb"]]
+    return jsonify(images={s: {"url": t["url"], "id": t["id"], "auto": bool((t.get("design") or {}).get("auto"))} for s, t in used.items()},
+                   design=design, sizes=sizes or (job or {}).get("slots") or ["thumb:blog"], job=job,
+                   has_original=any(Path(o).is_file() for o in originals), layouts=list(thumbgen.LAYOUTS),
+                   auto_ok=AUTO_THUMB)
+
+
+def _bg_for(item, choice, design):
+    """배경: current(지금 배경) · original(콘텐츠 원래 이미지) · data URL(내가 올린 사진)."""
+    if choice and str(choice).startswith("data:image"):
+        ext, raw = thumbs._decode(choice)
+        if len(raw) > 15 * 1024 * 1024:
+            raise ValueError("이미지가 너무 큽니다 (15MB 이하)")
+        d = thumbs.THUMBS / thumbs._safe(item["id"]) / "assets"
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / f"bg-{uuid.uuid4().hex[:8]}.{ext}"
+        f.write_bytes(raw)
+        return f
+    if choice == "original":
+        for f in item.get("files", []):
+            if f.get("role") in ("thumb", "image") and not f.get("custom") and Path(f["path"]).is_file():
+                return Path(f["path"])
+        raise ValueError("콘텐츠에 원래 이미지가 없습니다. 사진을 올려 주세요.")
+    bg = (design or {}).get("bg_file")
+    if bg and Path(bg).is_file():
+        return Path(bg)
+    raise ValueError("지금 배경 이미지를 찾을 수 없습니다. 원래 이미지나 내 사진을 골라 주세요.")
+
+
+def _autothumb_args(b):
+    item = sources.get(b.get("item_id", ""))
+    if not item:
+        raise LookupError("콘텐츠를 찾을 수 없습니다.")
+    _, design, sizes = _auto_state(item["id"])
+    slots = thumbgen.parse_slots(b.get("slots") or sizes or ["thumb:blog"])
+    bg = _bg_for(item, b.get("bg") or "current", design)
+    return item, dict(bg_path=bg, headline=b.get("headline", ""), sub=(b.get("sub") or "")[:40], accent=(b.get("accent") or "")[:40],
+                      layout=b.get("layout") or "big_left", color=b.get("color") or "#ffdd00", slots=slots,
+                      template=(design or {}).get("template", ""))
+
+
+@app.post("/api/autothumb/preview")
+def autothumb_preview():
+    import base64
+    try:
+        item, kw = _autothumb_args(request.get_json(force=True) or {})
+        res = thumbgen.make(item["id"], check=True, **kw)
+    except LookupError as e:
+        return err(str(e), 404)
+    except (ValueError, RuntimeError) as e:
+        return err(str(e))
+    return jsonify(images={s: "data:image/jpeg;base64," + base64.b64encode(v).decode() for s, v in res.items()})
+
+
+@app.post("/api/autothumb/save")
+def autothumb_save():
+    b = request.get_json(force=True) or {}
+    try:
+        item, kw = _autothumb_args(b)
+        res = thumbgen.make(item["id"], by="user", **kw)
+    except LookupError as e:
+        return err(str(e), 404)
+    except (ValueError, RuntimeError) as e:
+        return err(str(e))
+    job = (_thumb_jobs(item["id"]) or [None])[-1]
+    if job:
+        _update_job(job["id"], note=f"직접 수정해 다시 붙임: {', '.join(res)} · {kw['layout']}")
+    return jsonify(images={s: {"url": m["url"], "id": m["id"]} for s, m in res.items()})
+
+
+@app.post("/api/autothumb/redo")
+def autothumb_redo():
+    """AI(크롬 · 제미나이 · 메타 AI)로 다시 만들기. 진행 중인 묶음의 썸네일 작업이면 그 작업을 다시 돌리고(배포는 계속 기다림), 아니면 새로."""
+    b = request.get_json(force=True) or {}
+    item = sources.get(b.get("item_id", ""))
+    if not item:
+        return err("콘텐츠를 찾을 수 없습니다.", 404)
+    if not AUTO_THUMB:
+        return err("AI 썸네일 제작은 크롬을 쓰는 PC(리눅스)에서만 됩니다.")
+    note = (b.get("note") or "").strip()[:500]
+    _, _, sizes = _auto_state(item["id"])
+    job = (_thumb_jobs(item["id"]) or [None])[-1]
+    if job and job["status"] in ACTIVE:
+        return err("썸네일 작업이 이미 진행 중입니다.", 409)
+    if job and job["status"] in ("review", "published", "failed", "check", "login_needed"):
+        waiting_deploys = any(j.get("after") == job["id"] and j["status"] == "queued" for j in all_deploys())
+        if waiting_deploys or job["status"] == "review":
+            try:
+                (STATUS_DIR / f"{job['id']}.json").unlink()
+            except OSError:
+                pass
+            _update_job(job["id"], status="queued", approved=False, agent_id="", redo_note=note, prev_design=_prev_design(item["id"]),
+                        attempt=job.get("attempt", 1) + 1, note="AI로 다시 만들기" + (f" — 요청: {note}" if note else ""))
+            _wake.set()
+            return jsonify(job_id=job["id"], reused=True)
+    batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+    slots = thumbgen.parse_slots(b.get("slots") or sizes or (job or {}).get("slots") or ["thumb:blog"])
+    th = _thumb_job(item, slots, batch, note=note)
+    with lock:
+        jobs = read_json(DEPLOYS, [])
+        jobs.append(th)
+        write_json(DEPLOYS, jobs)
+    _wake.set()
+    return jsonify(job_id=th["id"], reused=False), 201
+
+
+@app.post("/api/deploys/<job_id>/approve")
+def approve_thumb(job_id):
+    """「이대로 올리기」: 확인 대기 중인 썸네일을 승인 → 기다리던 배포 작업이 시작된다."""
+    with lock:
+        jobs = read_json(DEPLOYS, [])
+        for j in jobs:
+            if j["id"] == job_id and j.get("platform") == THUMB_PLATFORM:
+                j["approved"] = True
+                j.setdefault("log", []).append(f"{datetime.now():%H:%M} 썸네일 확인 — 배포 시작")
+        write_json(DEPLOYS, jobs)
+    _wake.set()
     return jsonify(ok=True)
 
 

@@ -880,9 +880,9 @@ function renderSaved(list) {
     <div class="tb-thumb ${t.used_as.length ? "used" : ""}" data-t="${esc(t.id)}">
       <img src="${esc(t.url)}?v=${esc(t.id)}" alt="" loading="lazy">
       <div class="meta">${esc((TB_PRESETS[t.preset] || {}).name || t.preset)} · ${esc(t.created.replace("T", " ").slice(5, 16))}
-        ${t.used_as.map((s) => `<span class="used-tag">사용 중 · ${s === "cover" ? "세로 커버" : "대표 썸네일"}</span>`).join("")}</div>
+        ${t.design && t.design.auto ? `<span class="used-tag">자동</span>` : ""}${t.used_as.map((s) => `<span class="used-tag">사용 중 · ${{ cover: "세로 커버", feed: "인스타·스레드 4:5" }[s] || "대표 썸네일"}</span>`).join("")}</div>
       <div class="tb-row">
-        <button class="btn small" type="button" data-s="edit">불러와 고치기</button>
+        ${t.design && t.design.auto ? `<button class="btn small" type="button" data-s="autoedit">✏️ 문구 · 이미지 수정</button>` : `<button class="btn small" type="button" data-s="edit">불러와 고치기</button>`}
         ${t.used_as.includes("thumb") ? `<button class="btn ghost small" type="button" data-s="unuse" data-slot="thumb">대표 해제</button>` : `<button class="btn ghost small" type="button" data-s="use" data-slot="thumb">대표 썸네일로</button>`}
         ${t.used_as.includes("cover") ? `<button class="btn ghost small" type="button" data-s="unuse" data-slot="cover">커버 해제</button>` : `<button class="btn ghost small" type="button" data-s="use" data-slot="cover">세로 커버로</button>`}
         <a class="btn ghost small" href="${esc(t.url)}" download>⬇</a>
@@ -895,6 +895,7 @@ async function savedAction(e) {
   if (!b) return;
   const tid = b.closest("[data-t]").dataset.t, act = b.dataset.s, q = `item=${encodeURIComponent(TB.itemId)}&tid=${encodeURIComponent(tid)}`;
   try {
+    if (act === "autoedit") return openAutoThumb(TB.itemId);
     if (act === "edit") {
       const m = await api("/api/thumbs/one?" + q);
       setPreset(m.design.preset || m.preset, true);

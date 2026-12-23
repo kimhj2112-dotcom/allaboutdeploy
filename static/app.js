@@ -6,6 +6,7 @@ const KIND_ICON = { music: "♪", longform: "▶", short: "▮", blog: "✎", te
 const STATUS = {
   queued: "대기 중", starting: "에이전트 시작", running: "올리는 중", ready: "게시 직전 멈춤", published: "게시됨",
   login_needed: "로그인 필요", failed: "실패", check: "확인 필요", compose: "메일 작성 화면 열림", manual: "직접 진행", skipped: "건너뜀",
+  review: "확인 대기 — 썸네일을 보고 골라 주세요",
 };
 const ACTIVE = ["queued", "starting", "running"];
 
@@ -165,6 +166,7 @@ function renderDetail() {
             ${i.site_url || i.site ? `<a class="btn ghost small" href="${esc(i.site_url || i.site)}" target="_blank" rel="noopener">만든 사이트 열기 ↗</a>` : ""}
             ${i.body ? `<button class="btn ghost small" data-act="copybody" type="button">본문 복사</button>` : ""}
             <button class="btn accent small" data-act="thumb" type="button">🎨 썸네일 ${i.custom_thumb ? "고치기" : "만들기"}</button>
+            ${i.custom_thumb || CONFIG.auto_thumb ? `<button class="btn ghost small" data-act="autothumb" type="button" title="자동 썸네일의 문구 · 배경 이미지를 고치거나 AI로 다시 만들기">✏️ 썸네일 문구 · 이미지 수정</button>` : ""}
             <button class="icon-btn dark" data-act="tvitem" type="button" title="이 콘텐츠를 TV로 보기">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/><path d="M6 13.5a3 3 0 0 1 3 3M6 10.5a6 6 0 0 1 6 6"/></svg><span>TV로 보기</span></button>
             ${i.source === "custom" ? `<button class="btn ghost small" data-act="delcustom" type="button">삭제</button>` : ""}
@@ -196,7 +198,8 @@ function renderDetail() {
         <button class="btn accent big" type="button" data-act="bulk">🚀 체크한 <span id="pickCount">0</span>곳에 한 번에 올리기</button>
         <label>마무리 <select id="bulkFinish"><option value="stop">게시 직전에 멈춤 (권장)</option><option value="publish">끝까지 게시</option></select></label>
         <label>유튜브 공개 범위 <select id="bulkPrivacy"><option value="private">비공개</option><option value="unlisted">일부 공개</option><option value="public">공개</option></select></label>
-        ${CONFIG.auto_thumb ? `<label class="check" title="templitselec 참고 자료로 템플릿을 고르고, 크롬의 제미나이 · 메타 AI 로 배경을 만들어 썸네일을 붙인 뒤 올립니다"><input type="checkbox" id="bulkThumb" ${current.custom_thumb ? "" : "checked"}> 🎨 썸네일 자동 제작 후 올리기${current.custom_thumb ? " (직접 만든 썸네일은 그대로 둠)" : ""}</label>` : ""}
+        ${CONFIG.auto_thumb ? `<label class="check" title="templitselec 참고 자료로 템플릿을 고르고, 크롬의 제미나이 · 메타 AI 로 배경을 만들어 썸네일을 붙인 뒤 올립니다"><input type="checkbox" id="bulkThumb" ${current.custom_thumb ? "" : "checked"}> 🎨 썸네일 자동 제작 후 올리기${current.custom_thumb ? " (직접 만든 썸네일은 그대로 둠)" : ""}</label>
+        <label class="check" title="썸네일이 만들어지면 멈추고, 확인 · 수정 · 다시 만들기를 고른 뒤 올립니다"><input type="checkbox" id="bulkThumbReview" checked> 👀 썸네일 확인 후 올리기</label>` : ""}
         <span class="hint">에이전트 업로드는 동시에 <b id="parallelN">2</b>개씩 진행되고, 나머지는 대기열에서 차례를 기다립니다.</span>
       </div>
       <div id="progressBox"></div>
@@ -232,6 +235,7 @@ $("#detail").addEventListener("click", async (e) => {
   if (act === "folder") return postJSON("/api/open-folder", { id: current.id }).then(() => toast("탐색기에서 폴더를 열었습니다")).catch((x) => toast(x.message));
   if (act === "copybody") return copy(current.body, "본문을 복사했습니다");
   if (act === "thumb") return showTab("thumbs");
+  if (act === "autothumb") return openAutoThumb(current.id);
   if (act === "tvitem") return openTv("item", current.id, current.title);
   if (act === "tvbrief" && currentBrief) return openTv("brief", currentBrief.id, currentBrief.title + " · 배포 브리핑");
   if (act === "delcustom") {
@@ -280,7 +284,8 @@ async function startBulk(btn) {
   const mailWin = picks.some((t) => t.platform === "email") ? window.open("about:blank", "_blank") : null;
   btn.disabled = true;
   try {
-    const r = await postJSON("/api/deploy/batch", { item_id: current.id, targets: picks, finish, privacy: $("#bulkPrivacy").value, auto_thumb: autoThumb });
+    const r = await postJSON("/api/deploy/batch", { item_id: current.id, targets: picks, finish, privacy: $("#bulkPrivacy").value, auto_thumb: autoThumb,
+      thumb_review: !!$("#bulkThumbReview")?.checked });
     const mail = r.deploys.find((d) => d.status === "compose");
     if (mailWin) mail && mail.compose_url ? (mailWin.location = mail.compose_url) : mailWin.close();
     toast(`${r.deploys.length}곳 작업을 만들었습니다 — 아래에서 진행 상황을 보세요`);
@@ -347,14 +352,18 @@ function renderProgress(rows) {
     <div class="prog-bar"><span style="width:${Math.round((done / rows.length) * 100)}%"></span></div>
     <ul class="prog-list">${rows.map((r) => `
       <li class="prog ${esc(r.status)}">
-        <div class="prog-name"><b>${esc(r.platform_name)}</b><span class="hint">${esc((r.created || "").replace("T", " ").slice(5, 16))} · ${esc(r.finish || "")} · ${esc(r.target || "")}</span></div>
+        <div class="prog-name">${r.platform === "thumbnail" && ["review", "published"].includes(r.status) && current.thumb ? `<span class="thumb-mini"><img src="${esc(current.thumb)}${current.thumb.includes("?") ? "&" : "?"}v=${esc(r.updated || "")}" alt="" data-pa="atedit" title="눌러서 확인 · 수정"></span>` : ""}<b>${esc(r.platform_name)}</b><span class="hint">${esc((r.created || "").replace("T", " ").slice(5, 16))} · ${esc(r.finish || "")} · ${esc(r.target || "")}</span></div>
         <div class="prog-state">${r.waiting_permission ? `<span class="perm">⏸ 허가 대기</span>` : `${ACTIVE.includes(r.status) ? "<span class='spin'>◐</span> " : ""}${esc(STATUS[r.status] || r.status)}`}${r.status === "queued" && r.queue_pos ? ` (${r.queue_pos}번째)` : ""}</div>
         <div class="prog-log">${esc((r.log || []).slice(-1)[0] || "")}${(r.log || []).length > 1 ? `<details><summary>기록 ${r.log.length}줄</summary>${r.log.map(esc).join("<br>")}</details>` : ""}</div>
         <div class="prog-act">
           ${r.result_url ? `<a class="btn ghost small" href="${esc(r.result_url)}" target="_blank" rel="noopener">결과 ↗</a>` : ""}
           ${r.status === "queued" ? `<button class="btn ghost small" type="button" data-pa="cancel" data-id="${esc(r.id)}">취소</button>` : ""}
-          ${["ready", "check", "login_needed"].includes(r.status) ? `<button class="btn ghost small" type="button" data-pa="published" data-id="${esc(r.id)}">게시했어요 ✓</button>` : ""}
-          ${["failed", "check", "login_needed"].includes(r.status) && r.mode === "agent" ? `<button class="btn ghost small" type="button" data-pa="retry" data-p="${esc(r.platform)}">다시 올리기</button>` : ""}
+          ${r.platform === "thumbnail" && !ACTIVE.includes(r.status) ? `
+            ${r.review && !r.approved && ["review", "failed", "check", "login_needed"].includes(r.status) ? `<button class="btn accent small" type="button" data-pa="approve" data-id="${esc(r.id)}">✅ ${r.status === "review" ? "이대로 올리기" : "원래 썸네일로 올리기"}</button>` : ""}
+            <button class="btn ghost small" type="button" data-pa="atedit" title="문구 · 배경 이미지 수정">✏️ 수정</button>
+            <button class="btn ghost small" type="button" data-pa="atredo" title="크롬 · 제미나이 · 메타 AI 로 다시 만들기">🔄 다시 제작</button>` : ""}
+          ${["ready", "check", "login_needed"].includes(r.status) && r.platform !== "thumbnail" ? `<button class="btn ghost small" type="button" data-pa="published" data-id="${esc(r.id)}">게시했어요 ✓</button>` : ""}
+          ${["failed", "check", "login_needed"].includes(r.status) && r.mode === "agent" && r.platform !== "thumbnail" ? `<button class="btn ghost small" type="button" data-pa="retry" data-p="${esc(r.platform)}">다시 올리기</button>` : ""}
           ${r.status === "compose" && r.compose_url ? `<a class="btn ghost small" href="${esc(r.compose_url)}" target="_blank" rel="noopener">Gmail 다시 열기</a>` : ""}
           ${r.status === "manual" ? `<button class="btn ghost small" type="button" data-pa="guide" data-p="${esc(r.platform)}">사전 준비 · 순서 보기</button>` : ""}
         </div>
@@ -385,6 +394,9 @@ document.addEventListener("click", async (e) => {
       return loadProgress();
     }
     if (act === "guide") return openPackage(b.dataset.p, "");
+    if (act === "approve") { await postJSON(`/api/deploys/${b.dataset.id}/approve`); toast("썸네일 확인 — 배포를 시작합니다"); }
+    if (act === "atedit") return openAutoThumb(current.id);
+    if (act === "atredo") return openAutoThumb(current.id, true);
     loadProgress();
   } catch (x) {
     toast(x.message);
@@ -878,3 +890,145 @@ $("#tvManual").addEventListener("submit", (e) => {
     $("#detail").innerHTML = `<div class="empty"><h1>${esc(e.title || "불러오지 못했습니다")}</h1><p>${(e.steps || []).map(esc).join("<br>")}</p></div>`;
   }
 })();
+
+/* ---------------- 자동 썸네일: 확인 · 문구/이미지 수정 · AI로 다시 만들기 ---------------- */
+const AT_LAYOUTS = { big_left: "큰 글자 왼쪽", center_impact: "가운데 한 방", number: "큰 숫자 강조", news_bar: "아래 자막바", minimal: "깔끔한 블로그형", vertical_cover: "세로 위아래 글자" };
+const AT_SLOT = { thumb: "대표 썸네일 (가로)", feed: "인스타 · 스레드 4:5", cover: "숏폼 · 릴스 커버 9:16" };
+const AT = { itemId: "", data: null, upload: "" };
+
+async function openAutoThumb(itemId, focusRedo) {
+  AT.itemId = itemId; AT.upload = "";
+  const dlg = $("#atDialog");
+  $("#atBody").innerHTML = `<p class="hint"><span class="spin">◐</span> 불러오는 중…</p>`;
+  if (!dlg.open) dlg.showModal();
+  try {
+    AT.data = await api("/api/autothumb?item=" + encodeURIComponent(itemId));
+  } catch (e) {
+    $("#atBody").innerHTML = `<p class="warn-box">${esc(e.message)}</p>`;
+    return;
+  }
+  renderAutoThumb();
+  if (focusRedo) $("#atNote")?.focus();
+}
+
+function atImages(images, preview) {
+  const rows = Object.entries(images || {});
+  if (!rows.length) return `<p class="hint">아직 붙은 썸네일이 없습니다. 아래에서 문구를 적고 「저장하고 적용」을 누르거나 AI로 만들어 보세요.</p>`;
+  return `<div class="at-imgs ${preview ? "preview" : ""}">${rows.map(([slot, v]) => {
+    const src = typeof v === "string" ? v : `${v.url}?v=${v.id}`;
+    return `<figure><img src="${esc(src)}" alt=""><figcaption>${esc(AT_SLOT[slot] || slot)}${preview ? " · 미리보기" : v.auto === false ? " · 직접 만든 것" : ""}</figcaption></figure>`;
+  }).join("")}</div>`;
+}
+
+function renderAutoThumb() {
+  const d = AT.data, g = d.design || {};
+  const job = d.job;
+  const reviewing = job && job.review && !job.approved && ["review", "failed", "check", "login_needed"].includes(job.status);
+  const busy = job && ACTIVE.includes(job.status);
+  $("#atBody").innerHTML = `
+    ${busy ? `<p class="warn-box"><span class="spin">◐</span> AI가 썸네일을 만드는 중입니다 (${esc(STATUS[job.status] || job.status)}) — ${esc((job.log || []).slice(-1)[0] || "")}</p>` : ""}
+    <div id="atShown">${atImages(d.images)}</div>
+    ${reviewing ? `<div class="at-actions"><button class="btn accent" type="button" data-at="approve">✅ ${job.status === "review" ? "이대로 올리기" : "원래 썸네일로 올리기"}</button>
+      <span class="hint">배포 작업들이 이 썸네일 확인을 기다리고 있습니다.</span></div>` : ""}
+    <h3 style="margin-top:16px">✏️ 문구 · 이미지 수정 <span class="hint">— 바로 다시 그립니다 (AI 없이, 몇 초)</span></h3>
+    <form id="atForm" class="at-form">
+      <label class="full">큰 글자 <span class="hint">줄을 바꾸려면 엔터 · 12자 안팎 2줄 이하가 잘 보입니다</span>
+        <textarea name="headline" rows="2" maxlength="60">${esc(g.headline || cleanTitle(current?.title || ""))}</textarea></label>
+      <label>작은 글 <span class="hint">「큰 숫자」 구성에서는 숫자</span><input name="sub" maxlength="40" value="${esc(g.sub || "")}"></label>
+      <label>강조 단어 <span class="hint">쉼표로 여러 개</span><input name="accent" maxlength="40" value="${esc(g.accent || "")}"></label>
+      <label>구성 <select name="layout">${(d.layouts || Object.keys(AT_LAYOUTS)).map((l) => `<option value="${l}" ${l === (g.layout || "big_left") ? "selected" : ""}>${esc(AT_LAYOUTS[l] || l)}</option>`).join("")}</select></label>
+      <label>강조색 <input type="color" name="color" value="${esc(g.color || "#ffdd00")}"></label>
+      <div class="full at-bg"><b>배경</b>
+        <label class="check"><input type="radio" name="bg" value="current" ${g.bg_file ? "checked" : "disabled"}> 지금 배경 유지</label>
+        <label class="check"><input type="radio" name="bg" value="original" ${d.has_original ? "" : "disabled"} ${!g.bg_file && d.has_original ? "checked" : ""}> 콘텐츠 원래 이미지</label>
+        <label class="check"><input type="radio" name="bg" value="upload" ${!g.bg_file && !d.has_original ? "checked" : ""}> 🖼️ 내 사진</label>
+        <span class="at-drop" id="atDrop">사진을 끌어다 놓거나 Ctrl+V · <input type="file" id="atFile" accept="image/*"></span>
+      </div>
+      <div class="full hint">만들 크기: ${(d.sizes || []).map((x) => esc(x)).join(" · ")}</div>
+    </form>
+    <div class="at-actions">
+      <button class="btn ghost" type="button" data-at="preview">👀 미리보기</button>
+      <button class="btn accent" type="button" data-at="save">💾 저장하고 적용</button>
+      <button class="btn ghost" type="button" data-at="editor">🎨 편집기에서 직접 만들기</button>
+    </div>
+    <div id="atPreview"></div>
+    <div class="at-redo">
+      <h3>🔄 AI로 다시 제작 <span class="hint">— 크롬의 제미나이 · 메타 AI 로 배경부터 새로 (몇 분)</span></h3>
+      ${d.auto_ok ? `<textarea id="atNote" maxlength="500" placeholder="원하는 방향을 적으면 그대로 따릅니다 (예: 더 밝게, 사람 얼굴 넣기, 문구는 그대로 배경만 바꾸기, 빨간 계열)"></textarea>
+        <div class="at-actions"><button class="btn ghost" type="button" data-at="redo" ${busy ? "disabled" : ""}>🔄 AI로 다시 제작</button></div>`
+        : `<p class="hint">AI 제작은 크롬을 쓰는 PC(리눅스)에서만 됩니다.</p>`}
+    </div>`;
+}
+
+function atPayload() {
+  const f = $("#atForm");
+  const bg = f.querySelector("input[name=bg]:checked")?.value || "current";
+  if (bg === "upload" && !AT.upload) throw new Error("배경으로 쓸 사진을 올려 주세요");
+  return { item_id: AT.itemId, headline: f.headline.value, sub: f.sub.value, accent: f.accent.value, layout: f.layout.value,
+    color: f.color.value, bg: bg === "upload" ? AT.upload : bg };
+}
+
+function atSetUpload(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  const r = new FileReader();
+  r.onload = () => {
+    AT.upload = r.result;
+    const radio = $("#atForm input[name=bg][value=upload]");
+    if (radio) radio.checked = true;
+    $("#atDrop").classList.add("has");
+    $("#atDrop").firstChild.textContent = `✓ ${file.name || "붙여넣은 사진"} · `;
+  };
+  r.readAsDataURL(file);
+}
+
+$("#atDialog").addEventListener("change", (e) => { if (e.target.id === "atFile") atSetUpload(e.target.files[0]); });
+$("#atDialog").addEventListener("dragover", (e) => e.preventDefault());
+$("#atDialog").addEventListener("drop", (e) => { e.preventDefault(); atSetUpload(e.dataTransfer.files[0]); });
+$("#atDialog").addEventListener("paste", (e) => {
+  const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
+  if (it) { e.preventDefault(); atSetUpload(it.getAsFile()); }
+});
+
+$("#atDialog").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-at]");
+  if (!b) return;
+  const act = b.dataset.at;
+  const label = b.textContent;
+  b.disabled = true;
+  try {
+    if (act === "approve") {
+      await postJSON(`/api/deploys/${AT.data.job.id}/approve`);
+      toast("썸네일 확인 — 배포를 시작합니다");
+      $("#atDialog").close();
+      return loadProgress();
+    }
+    if (act === "editor") { $("#atDialog").close(); return showTab("thumbs"); }
+    if (act === "preview") {
+      b.textContent = "그리는 중…";
+      const r = await postJSON("/api/autothumb/preview", atPayload());
+      $("#atPreview").innerHTML = `<p class="kicker" style="margin-top:12px">미리보기 (아직 적용 안 됨)</p>${atImages(r.images, true)}`;
+    }
+    if (act === "save") {
+      b.textContent = "저장하는 중…";
+      await postJSON("/api/autothumb/save", atPayload());
+      toast("수정한 썸네일을 적용했습니다");
+      AT.upload = "";
+      AT.data = await api("/api/autothumb?item=" + encodeURIComponent(AT.itemId));
+      renderAutoThumb();
+      loadItems(current && current.id).catch(() => {});
+      loadProgress();
+    }
+    if (act === "redo") {
+      b.textContent = "요청하는 중…";
+      const r = await postJSON("/api/autothumb/redo", { item_id: AT.itemId, note: $("#atNote").value });
+      toast(r.reused ? "AI가 썸네일을 다시 만듭니다 — 배포는 계속 기다립니다" : "AI가 썸네일을 다시 만듭니다 — 진행 상황에 표시됩니다");
+      $("#atDialog").close();
+      loadProgress();
+    }
+  } catch (x) {
+    toast(x.message);
+  } finally {
+    b.disabled = false;
+    b.textContent = label;
+  }
+});

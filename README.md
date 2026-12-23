@@ -38,6 +38,17 @@ makemusic · makelong · makeshort · higsmake · trendblog 에서 만든 **음�
      (가로 = 대표 썸네일 `thumb`, 세로 = 숏폼 · 릴스 커버 `cover`). 원본 작업실 파일은 건드리지 않는다. 유튜브 2MB 제한에 맞춰 자동 압축.
 5. **배포 기록** 탭: 상태(게시 직전 멈춤 · 게시됨 · 로그인 필요 · 실패)와 결과 링크.
 
+## 리눅스 PC: 크롬으로 배포 + 썸네일 자동 제작
+윈도우 노트북은 그대로 ego 브라우저를 쓰고, 리눅스 PC(`os.name != "nt"`, 또는 `AGENT_BROWSER=chrome`)는 아래처럼 동작한다.
+- **배포 에이전트** → Claude in Chrome(로그인된 내 크롬). 처음 체크되는 곳은 **네이버 블로그 · 인스타그램 · 스레드** (`ALLABOUT_DEFAULT_TARGETS` 로 바꿈).
+  빠른 작업 방식은 저장소 안의 `skills/uploadskill/`(크롬판 SKILL.md + references/naver_blog · instagram · threads) — 에이전트가 올릴 때마다 고친다.
+- **🎨 썸네일 자동 제작 후 올리기** (② 아래 체크, 기본 켜짐): 배포 작업들보다 먼저 썸네일 작업 하나가 돈다 (`prompts/thumb.md`).
+  1. templitselec(`~/templitselec`) 참고 자료로 템플릿 · 구성 · 문구 · 색을 고른다
+  2. 크롬의 **제미나이 웹 → 메타 AI** 로 글자 없는 배경 이미지를 만들고 가장 좋은 것을 고른다 (무료 웹만, 유료 화면은 누르지 않음)
+  3. `tools/make_thumb.py` 가 글자를 얹어 크기별로 만든다: 블로그 1200×630(thumb) · 인스타/스레드 4:5(feed) · 숏폼/릴스 9:16(cover) → 콘텐츠 썸네일로 붙임
+  4. 썸네일 작업이 끝나면(실패해도) 배포 작업들이 패키지를 다시 만들어 그 이미지를 올린다. 직접 만든 썸네일이 있는 크기는 건드리지 않는다.
+- **정보 수집의 메타 AI** → 작업용 크롬 창(원격 디버깅 9222, 전용 프로필 `.chrome-profile/`)을 자동으로 띄운다. **처음 한 번 그 창에서 meta.ai 로그인**.
+
 ## 배포처 (`platforms.py`)
 | 방식 | 배포처 |
 |---|---|
@@ -98,7 +109,10 @@ platforms.py      배포처 목록 · 사전 준비 안내 · 계정 주소 검�
 research.py       제미나이 · 메타 AI · Claude → 배포 브리핑
 tv.py tv_devices.py tv-setup.ps1   TV로 보기 (writebase 에서 가져옴)
 prompts/deploy.md 배포 에이전트 지시서 ← 올리는 방식을 바꾸려면 여기
-tools/deploy_log.py  에이전트가 진행 상태를 남기는 도구 (data/status/<작업ID>.json 에만 씀 → 서버 기록과 겹쳐 쓰지 않음)
+tools/deploy_log.py  에이전트가 진행 상태를 남기는 도구
+tools/make_thumb.py  썸네일 에이전트가 배경 + 문구 → 크기별 썸네일을 만드는 도구
+prompts/thumb.md     썸네일 에이전트 지시서 (리눅스 · 크롬)
+skills/uploadskill/  크롬판 업로드 스킬 (리눅스) (data/status/<작업ID>.json 에만 씀 → 서버 기록과 겹쳐 쓰지 않음)
 static/           index.html · app.js · style.css · tv.html · tv.js
 data/             accounts · deploys · status · briefs · packages (git 제외)
 ```

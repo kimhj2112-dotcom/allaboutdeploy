@@ -10,6 +10,9 @@ const STATUS = {
 const ACTIVE = ["queued", "starting", "running"];
 
 let ITEMS = [], KINDS = {}, SITES = {}, PLATFORMS = [], ACCOUNTS = [];
+// 서버 설정 — 윈도우는 ego 브라우저, 리눅스는 크롬 (/api/config)
+let CONFIG = { browser: "ego", browser_name: "ego 브라우저", auto_thumb: false, default_targets: [] };
+const BR = () => CONFIG.browser_name || "ego 브라우저";
 let current = null;        // 고른 콘텐츠 (전체 정보)
 let currentBrief = null;   // 지금 보고 있는 브리핑
 let kindFilter = "all";
@@ -63,8 +66,9 @@ function showTab(name) {
 async function loadConfig() {
   try {
     const c = await api("/api/config");
+    CONFIG = { ...CONFIG, ...c };
     const L = [["제미나이", c.gemini, "GEMINI_API_KEY"], ["Claude", c.claude, "ANTHROPIC_API_KEY 없음 → 제미나이가 통합"],
-      ["ego", c.ego, "작업용 ego 창(9222)이 꺼져 있음 → start.bat"], ["Paseo", c.paseo, "paseo CLI 없음"], ["드라이브", c.drive, c.memo_dir]];
+      [c.browser === "chrome" ? "작업용 크롬" : "ego", c.ego, c.browser === "chrome" ? "작업용 크롬(9222)이 꺼져 있음 — 정보 수집 때 자동으로 켜집니다" : "작업용 ego 창(9222)이 꺼져 있음 → start.bat"], ["Paseo", c.paseo, "paseo CLI 없음"], ["드라이브", c.drive, c.memo_dir]];
     $("#lights").innerHTML = L.map(([n, on, tip]) => `<span class="light ${on ? "on" : "off"}" title="${esc(on ? "연결됨" : tip)}">${n}</span>`).join("");
   } catch { /* 서버 꺼짐 */ }
 }
@@ -174,7 +178,7 @@ function renderDetail() {
     <div class="card">
       <div class="card-head"><h2>① 정보 수집 → 배포 브리핑</h2><span class="hint">제미나이(웹·유튜브) + 메타 AI(스레드·인스타·페북) → Claude 가 플랫폼별 문구로 통합</span></div>
       <div class="research-opts">
-        <label class="check"><input type="checkbox" id="useMeta" checked> ego 브라우저로 메타 AI 검색</label>
+        <label class="check"><input type="checkbox" id="useMeta" checked> ${CONFIG.browser === "chrome" ? "작업용 크롬" : "ego 브라우저"}으로 메타 AI 검색</label>
         <button class="btn ghost small" type="button" data-act="metaprompt">메타 AI 질문 복사 (직접 묻기)</button>
       </div>
       <details><summary class="hint">메타 AI 답을 직접 붙여넣기 (자동 검색이 안 될 때)</summary>
@@ -192,6 +196,7 @@ function renderDetail() {
         <button class="btn accent big" type="button" data-act="bulk">🚀 체크한 <span id="pickCount">0</span>곳에 한 번에 올리기</button>
         <label>마무리 <select id="bulkFinish"><option value="stop">게시 직전에 멈춤 (권장)</option><option value="publish">끝까지 게시</option></select></label>
         <label>유튜브 공개 범위 <select id="bulkPrivacy"><option value="private">비공개</option><option value="unlisted">일부 공개</option><option value="public">공개</option></select></label>
+        ${CONFIG.auto_thumb ? `<label class="check" title="templitselec 참고 자료로 템플릿을 고르고, 크롬의 제미나이 · 메타 AI 로 배경을 만들어 썸네일을 붙인 뒤 올립니다"><input type="checkbox" id="bulkThumb" ${current.custom_thumb ? "" : "checked"}> 🎨 썸네일 자동 제작 후 올리기${current.custom_thumb ? " (직접 만든 썸네일은 그대로 둠)" : ""}</label>` : ""}
         <span class="hint">에이전트 업로드는 동시에 <b id="parallelN">2</b>개씩 진행되고, 나머지는 대기열에서 차례를 기다립니다.</span>
       </div>
       <div id="progressBox"></div>
@@ -206,11 +211,11 @@ function platCard(p, fit) {
   return `
     <div class="plat ${fit ? "" : "off"}" data-p="${p.id}">
       <div class="plat-top">
-        <label class="check plat-name"><input type="checkbox" class="pick" value="${p.id}" ${fit && p.mode === "agent" ? "checked" : ""}> ${esc(p.name)}</label>
+        <label class="check plat-name"><input type="checkbox" class="pick" value="${p.id}" ${fit && p.mode === "agent" && (!CONFIG.default_targets.length || CONFIG.default_targets.includes(p.id)) ? "checked" : ""}> ${esc(p.name)}</label>
         <span class="badge ${p.mode}">${modeLabel}</span>
       </div>
       ${p.mode !== "guide" ? `<select class="acc">
-        <option value="">${p.id === "email" ? "받는 사람: 직접 입력" : "기본 · ego 에 로그인된 내 계정"}</option>
+        <option value="">${p.id === "email" ? "받는 사람: 직접 입력" : `기본 · ${BR()}에 로그인된 내 계정`}</option>
         ${acc.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}
       </select>` : ""}
       <div class="plat-status">${up ? `만든 작업실에서 올린 기록: ${esc(up.status || "")} ${up.url ? `<a href="${esc(up.url)}" target="_blank" rel="noopener">열기</a>` : ""}` : ""}</div>
@@ -268,12 +273,14 @@ async function startBulk(btn) {
   const finish = $("#bulkFinish").value;
   const names = picks.map((t) => platName(t.platform)).join(", ");
   const how = finish === "publish" ? "끝까지 게시합니다" : "게시 버튼 직전까지 입력하고 멈춥니다";
-  if (!confirm(`'${current.title}'\n\n${names}\n\n위 ${picks.length}곳에 올립니다 (${how}). 진행할까요?`)) return;
+  const autoThumb = !!$("#bulkThumb")?.checked;
+  const first = autoThumb ? "먼저 썸네일을 만들고(크롬 · 제미나이 · 메타 AI), " : "";
+  if (!confirm(`'${current.title}'\n\n${names}\n\n${first}위 ${picks.length}곳에 올립니다 (${how}). 진행할까요?`)) return;
   // 메일은 팝업 차단을 피하려고 클릭하는 순간 빈 창을 먼저 연다
   const mailWin = picks.some((t) => t.platform === "email") ? window.open("about:blank", "_blank") : null;
   btn.disabled = true;
   try {
-    const r = await postJSON("/api/deploy/batch", { item_id: current.id, targets: picks, finish, privacy: $("#bulkPrivacy").value });
+    const r = await postJSON("/api/deploy/batch", { item_id: current.id, targets: picks, finish, privacy: $("#bulkPrivacy").value, auto_thumb: autoThumb });
     const mail = r.deploys.find((d) => d.status === "compose");
     if (mailWin) mail && mail.compose_url ? (mailWin.location = mail.compose_url) : mailWin.close();
     toast(`${r.deploys.length}곳 작업을 만들었습니다 — 아래에서 진행 상황을 보세요`);
@@ -353,8 +360,8 @@ function renderProgress(rows) {
         </div>
       </li>`).join("")}</ul>
     ${rows.some((r) => r.waiting_permission) ? `<div class="warn-box perm-box">⏸ <b>Paseo 앱에서 허가를 기다리는 에이전트가 있습니다.</b> Paseo 앱을 열어 명령 내용을 확인하고 허용해 주세요. 허가 없이 진행하려면 <code>.env</code> 에 <code>ALLABOUT_MODE=auto</code> 를 넣고 서버를 다시 켜세요.</div>` : ""}
-    ${rows.some((r) => r.status === "login_needed") ? `<div class="warn-box">로그인이 필요한 곳이 있습니다. ego 브라우저에서 그 사이트에 로그인한 뒤 「다시 올리기」를 누르세요.</div>` : ""}
-    ${rows.some((r) => r.status === "ready") ? `<p class="hint">「게시 직전 멈춤」인 곳은 ego 브라우저 창에 입력된 화면이 남아 있습니다. 확인하고 직접 게시한 뒤 「게시했어요」를 눌러 기록하세요.</p>` : ""}`;
+    ${rows.some((r) => r.status === "login_needed") ? `<div class="warn-box">로그인이 필요한 곳이 있습니다. ${BR()}에서 그 사이트에 로그인한 뒤 「다시 올리기」를 누르세요.</div>` : ""}
+    ${rows.some((r) => r.status === "ready") ? `<p class="hint">「게시 직전 멈춤」인 곳은 ${BR()} 창(탭)에 입력된 화면이 남아 있습니다. 확인하고 직접 게시한 뒤 「게시했어요」를 눌러 기록하세요.</p>` : ""}`;
 }
 
 document.addEventListener("click", async (e) => {
@@ -600,7 +607,7 @@ function renderPlaces() {
       <p class="kinds">${esc(p.group)} · 올릴 수 있는 것: ${p.kinds.map((k) => esc(KINDS[k] || k)).join(", ")} · <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a></p>
       ${p.links ? `<div class="links">${p.links.map(([n, u]) => `<a class="btn ghost small" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join("")}</div>` : ""}
       <ol class="prep-list">${p.prep.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
-      ${p.mode !== "guide" ? `<ul class="acc-list"><li><span>기본 · ego 브라우저에 로그인된 내 계정</span></li>${acc.map((a) => `<li><span><b>${esc(a.name)}</b><br>${esc(a.url)}</span><button type="button" data-del="${a.id}">삭제</button></li>`).join("")}</ul>` : ""}
+      ${p.mode !== "guide" ? `<ul class="acc-list"><li><span>기본 · ${BR()}에 로그인된 내 계정</span></li>${acc.map((a) => `<li><span><b>${esc(a.name)}</b><br>${esc(a.url)}</span><button type="button" data-del="${a.id}">삭제</button></li>`).join("")}</ul>` : ""}
     </div>`;
   }).join("");
 }
@@ -862,7 +869,7 @@ $("#tvManual").addEventListener("submit", (e) => {
 
 /* ---------------- 시작 ---------------- */
 (async () => {
-  loadConfig();
+  await loadConfig();
   setInterval(loadConfig, 30000);
   try {
     await loadPlatforms();

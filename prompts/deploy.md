@@ -15,11 +15,12 @@ python tools/deploy_log.py {{JOB_ID}} --status running --note "<한 줄>"
 상태: `running` → `ready`(게시 직전에 멈춤) / `published`(게시 완료, `--url <게시물 주소>`) / `login_needed` / `failed`
 
 ## 먼저: uploadskill (빠른 작업 방식)
-**`uploadskill` 스킬**을 먼저 실행한다. 스킬 도구에 없으면 `C:\Users\T470\.claude\skills\uploadskill\SKILL.md` 를 직접 읽는다.
 <!--ego-->
+**`uploadskill` 스킬**을 먼저 실행한다. 스킬 도구에 없으면 `C:\Users\T470\.claude\skills\uploadskill\SKILL.md` 를 직접 읽는다.
 - `references/{{PLATFORM}}.md` 가 있으면 거기 적힌 셀렉터·순서·창(평소 ego / 9222 작업용 ego)을 **그대로** 따른다. 탐색 스냅샷을 다시 찍지 않는다.
 <!--/ego-->
 <!--chrome-->
+**`{{SKILL_DIR}}/SKILL.md`** (이 저장소 안의 크롬용 uploadskill — 두 PC에 git 으로 같이 간다)를 먼저 읽는다. 아래 `references/` 는 그 폴더 기준이다.
 - `references/{{PLATFORM}}.md` 가 있으면 거기 적힌 화면 순서·셀렉터를 따른다. 브라우저는 이제 **Claude in Chrome** 이다 — 레퍼런스에 ego 스크립트·ego 창(평소 ego / 9222 작업용 ego)·`setInputFiles` 가 적혀 있으면 순서와 셀렉터만 참고하고 아래 1번의 크롬 도구로 같은 일을 한다. 그 레퍼런스는 이번 작업에서 크롬 방식(클릭 순서 · `find` 로 찾는 이름 · `file_upload` 쓰는 곳)으로 고쳐 쓴다.
 <!--/chrome-->
 - 레퍼런스가 없거나, 적힌 방법이 안 됐거나, 더 빠른 방법을 찾았으면 SKILL.md 6절대로 하고 `references/{{PLATFORM}}.md` 를 **작성하거나 고친다**. 이 단계는 필수다.
@@ -69,7 +70,7 @@ python tools/deploy_log.py {{JOB_ID}} --status running --note "<한 줄>"
 6. 같은 콘텐츠를 같은 곳에 두 번 올리지 않는다. 패키지 `already` 에 이 플랫폼 기록이 있으면 멈추고 `--status failed --note "이미 올린 기록 있음"`.
 7. 블로그(네이버 · 구글 블로그 · 티스토리): 본문 마크다운의 제목(##)은 소제목으로, `[이미지 n: 경로]` 줄은 패키지 `files` 의 해당 이미지로 바꿔 넣는다. 네이버는 스마트에디터 ONE이라 붙여넣기 후 서식을 확인한다.
 8. 스레드처럼 글자 수 제한이 있으면 문단 단위로 나눠 이어지는 글로 올린다.
-9. 썸네일 · 커버: 패키지 `files` 에 `role: "thumb"`(가로 대표 썸네일)이나 `role: "cover"`(세로 커버)가 있으면 그 이미지를 쓴다. `custom: true` 는 사용자가 썸네일 제작 탭에서 직접 만든 것이라 **꼭 넣는다** (유튜브 롱폼 · 블로그 대표 이미지 = thumb, 숏폼 · 릴스 · 틱톡 커버 = cover 가 있으면 cover, 없으면 thumb). 넣지 못했으면 ready 노트에 적는다.
+9. 썸네일 · 커버: 패키지 `files` 에 `role: "thumb"`(가로 대표 썸네일)이나 `role: "cover"`(세로 커버)가 있으면 그 이미지를 쓴다. `custom: true` 는 사용자가 썸네일 제작 탭에서 직접 만든 것이라 **꼭 넣는다** (유튜브 롱폼 · 블로그 대표 이미지 = thumb, 숏폼 · 릴스 · 틱톡 커버 = cover 가 있으면 cover, 없으면 thumb). `role: "feed"`(4:5 세로 이미지)는 인스타그램 피드 게시물 · 스레드 · 페이스북 글에 붙이는 이미지다 — 영상이 없는 글(블로그 · 작성된 글 · 음악)을 인스타에 올릴 때는 이 이미지로 게시물을 만들고, 스레드는 첫 글에 이 이미지를 첨부한다. 넣지 못했으면 ready 노트에 적는다.
 
 ## 끝나면
 0. uploadskill 레퍼런스를 갱신한다. 갱신할 내용이 없어도 `## 기록` 에 `날짜 작업ID: 걸린 시간` 한 줄은 남긴다.

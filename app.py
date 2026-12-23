@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import uuid
 from datetime import datetime
@@ -59,7 +60,16 @@ def pick_browser(text):
     """프롬프트의 <!--ego-->…<!--/ego--> · <!--chrome-->…<!--/chrome--> 중 이 PC 쪽만 남긴다."""
     drop = "chrome" if AGENT_BROWSER == "ego" else "ego"
     text = re.sub(rf"<!--{drop}-->\n.*?<!--/{drop}-->\n", "", text, flags=re.S)
-    return re.sub(rf"<!--/?{AGENT_BROWSER}-->\n", "", text)
+    text = re.sub(rf"<!--/?{AGENT_BROWSER}-->\n", "", text)
+    # 리눅스에는 `python` 명령이 없다 → 서버를 돌리는 파이썬(.venv)으로
+    return text.replace("python tools/", f'"{sys.executable}" tools/').replace("{{PY}}", f'"{sys.executable}"')
+
+
+BROWSER_NAME = "ego 브라우저" if AGENT_BROWSER == "ego" else "크롬"
+# 썸네일 자동 제작(크롬 → 메타 AI · 제미나이)은 Claude in Chrome 을 쓰는 PC에서만
+AUTO_THUMB = AGENT_BROWSER == "chrome"
+# 처음에 체크해 둘 배포처 — 리눅스 PC는 네이버 · 인스타 · 스레드, 윈도우는 비움(= 에이전트 자동인 곳 모두)
+DEFAULT_TARGETS = [x for x in os.getenv("ALLABOUT_DEFAULT_TARGETS", "" if os.name == "nt" else "naver_blog,instagram,threads").split(",") if x]
 MODE = os.getenv("ALLABOUT_MODE", "")  # 비우면 에이전트가 명령마다 Paseo 앱에서 허가를 묻는다. auto 면 묻지 않음
 COUPANG_NOTICE = "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
 lock = threading.Lock()
@@ -159,6 +169,7 @@ def config():
         gemini=bool(os.getenv("GEMINI_API_KEY")), claude=bool(os.getenv("ANTHROPIC_API_KEY")),
         ego=research.ego_alive(), paseo=paseo, mode=MODE or "default",
         memo_dir=str(MEMO_DIR), drive=sources.DRIVE.is_dir(), port=PORT,
+        browser=AGENT_BROWSER, browser_name=BROWSER_NAME, auto_thumb=AUTO_THUMB, default_targets=DEFAULT_TARGETS,
     )
 
 
@@ -557,21 +568,65 @@ def _update_job(job_id, **kw):
         write_json(DEPLOYS, jobs)
 
 
+THUMB_PLATFORM = "thumbnail"   # 썸네일 자동 제작 작업 (배포처가 아님 — 같은 묶음의 배포 작업들이 이 작업을 기다린다)
+
+
+def thumb_slots(item, plats):
+    """올릴 곳 → 만들 썸네일 크기. 사용자가 직접 만든(custom) slot 은 빼고."""
+    kind = item["kind"]
+    want = []
+    if "youtube" in plats:
+        want.append("thumb:youtube")
+    elif {"naver_blog", "blogger", "tistory"} & set(plats):
+        want.append("thumb:blog")
+    if "instagram" in plats:
+        want.append("cover" if kind in ("short", "longform") else "feed")
+    if {"threads", "facebook"} & set(plats) and "feed" not in want:
+        want.append("feed")
+    if "tiktok" in plats and "cover" not in want:
+        want.append("cover")
+    custom = {f.get("role") for f in item.get("files", []) if f.get("custom")}
+    return [w for w in want if w.split(":")[0] not in custom]
+
+
+def _fill(prompt, values):
+    for k, v in values.items():
+        prompt = prompt.replace("{{" + k + "}}", str(v))
+    return prompt
+
+
 def _launch(job):
     """대기열에서 꺼낸 작업 하나를 Paseo 에이전트로 실행."""
-    p = platforms.BY_ID[job["platform"]]
+    is_thumb = job["platform"] == THUMB_PLATFORM
+    p = {"name": "썸네일 제작"} if is_thumb else platforms.BY_ID[job["platform"]]
+    if job.get("after") and not is_thumb:
+        # 썸네일 작업이 붙인 이미지가 들어가도록 패키지를 지금 다시 만든다
+        item = sources.get(job["item_id"])
+        if item:
+            pkg = build_package(item, job["platform"], job.get("target", ""))
+            pkg["privacy"] = job.get("privacy", "private")
+            write_json(Path(job["package"]), pkg)
+            thumbs_in = [f["role"] for f in pkg["files"] if f.get("custom")]
+            if thumbs_in:
+                _update_job(job["id"], note="새 썸네일을 넣어 패키지 갱신: " + ", ".join(thumbs_in))
     if os.getenv("ALLABOUT_DRYRUN") == "1":  # 시험 모드: 대기열·진행 표시만 확인 (실제 업로드 없음)
         _update_job(job["id"], status="starting", agent_id="dry-" + job["id"], started=datetime.now().isoformat(timespec="seconds"),
                     note="시험 모드 — 에이전트를 실행하지 않음 (tools/deploy_log.py 로 상태를 바꿔 보세요)")
         return
-    prompt = pick_browser((ROOT / "prompts" / "deploy.md").read_text(encoding="utf-8"))
-    for k, v in {"JOB_ID": job["id"], "PLATFORM": job["platform"], "PLATFORM_NAME": p["name"], "TARGET_URL": job["target"],
-                 "PACKAGE": job["package"], "FINISH": job["finish"]}.items():
-        prompt = prompt.replace("{{" + k + "}}", v)
+    if is_thumb:
+        work = DATA / "thumbwork" / job["id"]
+        work.mkdir(parents=True, exist_ok=True)
+        prompt = _fill(pick_browser((ROOT / "prompts" / "thumb.md").read_text(encoding="utf-8")), {
+            "JOB_ID": job["id"], "ITEM_ID": job["item_id"], "PACKAGE": job["package"], "SLOTS": ",".join(job["slots"]),
+            "TARGETS": job.get("targets_label", ""), "WORK_DIR": work, "TEMPLIT": thumbs.TEMPLIT})
+    else:
+        prompt = _fill(pick_browser((ROOT / "prompts" / "deploy.md").read_text(encoding="utf-8")), {
+            "JOB_ID": job["id"], "PLATFORM": job["platform"], "PLATFORM_NAME": p["name"], "TARGET_URL": job["target"],
+            "PACKAGE": job["package"], "FINISH": job["finish"], "SKILL_DIR": ROOT / "skills" / "uploadskill"})
     try:
         r = subprocess.run(paseo_cmd() + [
             "run", "--no-wait", "--json", "--provider", PROVIDER, *(["--mode", MODE] if MODE else []),
-            "--title", f"배포 {p['name']} · {job['title'][:30]}",
+            "--title", f"{'썸네일' if is_thumb else '배포 ' + p['name']} · {job['title'][:30]}",
             "--label", "app=allaboutdeploy", "--label", f"job={job['id']}", "--label", f"batch={job.get('batch', '')}",
             "--cwd", str(ROOT), prompt,
         ], capture_output=True, timeout=90, encoding="utf-8", errors="replace", cwd=str(ROOT))
@@ -606,7 +661,7 @@ def _queue_tick():
                 # 에이전트가 끝났는데(idle/closed/error) 결과를 남기지 않았거나, 오래 소식이 없으면 '확인 필요'
                 if a in ("idle", "closed", "error") or idle or too_long:
                     _update_job(j["id"], status="check", note=(
-                        "에이전트가 결과를 남기지 않고 끝났습니다 — Paseo 앱과 ego 창에서 확인하세요" if a in ("idle", "closed", "error")
+                        f"에이전트가 결과를 남기지 않고 끝났습니다 — Paseo 앱과 {BROWSER_NAME} 창에서 확인하세요" if a in ("idle", "closed", "error")
                         else f"{JOB_IDLE_LIMIT // 60}분 동안 진행 기록이 없습니다 — Paseo 앱에서 확인하세요" if idle
                         else f"{JOB_TIMEOUT // 3600}시간이 지나도 끝나지 않았습니다 — Paseo 앱에서 확인하세요"))
             jobs = all_deploys()
@@ -619,7 +674,13 @@ def _queue_tick():
             # 에이전트가 아직 일하고 있고, '확인 필요' 이후에 새 기록을 남겼다면 다시 진행 중으로
             if st.get(j["agent_id"]) == "running" and sf.get("updated", "") > (j.get("updated") or ""):
                 _update_job(j["id"], status="running", note="에이전트가 다시 기록을 남겨 진행 중으로 되돌림")
-    queued = sorted((j for j in jobs if j["status"] == "queued"), key=lambda j: (j["created"], j.get("order", 0)))
+    by_id = {j["id"]: j for j in jobs}
+
+    def waiting(j):  # 같은 묶음의 썸네일 작업이 아직 안 끝났으면 기다린다 (실패해도 원래 썸네일로 진행)
+        dep = by_id.get(j.get("after") or "")
+        return bool(dep) and dep["status"] in ACTIVE
+
+    queued = sorted((j for j in jobs if j["status"] == "queued" and not waiting(j)), key=lambda j: (j["created"], j.get("order", 0)))
     for j in queued[:max(0, PARALLEL - len(live))]:
         _launch(j)
 
@@ -655,7 +716,7 @@ def deploys():
                    mode=MODE or "default")
 
 
-def _make_jobs(item, targets, finish, privacy):
+def _make_jobs(item, targets, finish, privacy, auto_thumb=False):
     """targets: [{"platform", "account"}] → 플랫폼마다 작업 하나. 에이전트 작업은 대기열로."""
     batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     finish_label = "끝까지 게시" if finish == "publish" else "게시 직전에 멈춤"
@@ -697,6 +758,23 @@ def _make_jobs(item, targets, finish, privacy):
         new.append(job)
     if not new:
         raise ValueError("올릴 곳을 하나 이상 체크해 주세요.")
+    agent_jobs = [j for j in new if j["status"] == "queued"]
+    slots = thumb_slots(item, [j["platform"] for j in agent_jobs]) if auto_thumb and AUTO_THUMB and agent_jobs else []
+    if slots:
+        tid = f"{batch}-th"
+        pkg_path = PACKAGES / f"{tid}.json"
+        write_json(pkg_path, {"item_id": item["id"], "title": item["title"], "kind": item["kind"], "description": item.get("description", ""),
+                              "hashtags": item.get("hashtags", []), "body": (item.get("body") or "")[:4000], "files": item.get("files", []),
+                              "targets": [j["platform"] for j in agent_jobs], "slots": slots})
+        names = ", ".join(j["platform_name"] for j in agent_jobs)
+        new.insert(0, {"id": tid, "batch": batch, "order": -1, "item_id": item["id"], "title": item["title"], "platform": THUMB_PLATFORM,
+                       "platform_name": "🎨 썸네일 자동 제작", "mode": "thumb", "finish": "크롬 · 메타 AI · 제미나이",
+                       "target": " · ".join(slots), "slots": slots, "targets_label": names, "package": str(pkg_path),
+                       "created": datetime.now().isoformat(timespec="seconds"), "status": "queued",
+                       "log": [f"{datetime.now():%H:%M} 썸네일을 먼저 만들고 {names}에 올립니다"]})
+        for j in agent_jobs:
+            j["after"] = tid
+            j["log"].append(f"{datetime.now():%H:%M} 썸네일 제작이 끝나면 시작합니다")
     with lock:
         jobs = read_json(DEPLOYS, [])
         jobs += new
@@ -713,7 +791,7 @@ def deploy_batch():
     if not item:
         return err("콘텐츠를 찾을 수 없습니다.", 404)
     try:
-        batch, jobs = _make_jobs(item, b.get("targets") or [], b.get("finish"), b.get("privacy"))
+        batch, jobs = _make_jobs(item, b.get("targets") or [], b.get("finish"), b.get("privacy"), bool(b.get("auto_thumb")))
     except ValueError as e:
         return err(str(e))
     return jsonify(batch=batch, deploys=jobs, parallel=PARALLEL), 201

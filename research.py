@@ -162,6 +162,9 @@ INPUT_SELECTORS = ["div[contenteditable='true'][role='textbox']", "div[contented
 GATE_TEXTS = ("생년월일을 입력", "Enter your birthday", "로그인하여 계속", "Log in to continue")
 
 
+WORK_NAME = "작업용 ego 창" if os.name == "nt" else "작업용 크롬 창(9222)"
+
+
 def ego_alive():
     cdp = os.getenv("EGO_CDP_URL", "http://127.0.0.1:9222")
     try:
@@ -178,9 +181,35 @@ def meta_prompt(item):
     )
 
 
+WORK_CHROME_PROFILE = Path(__file__).resolve().parent / ".chrome-profile"
+
+
+def start_work_chrome(wait=12):
+    """리눅스: 작업용 크롬 창(원격 디버깅 9222, 전용 프로필 .chrome-profile)을 띄운다. 윈도우는 start.bat 이 ego 를 띄운다.
+    크롬은 기본 프로필에서 원격 디버깅을 막으므로 전용 프로필을 쓴다 → 처음 한 번 그 창에서 meta.ai 로그인이 필요하다."""
+    if os.name == "nt" or ego_alive():
+        return ego_alive()
+    import shutil
+    import subprocess
+    import time
+    exe = next((shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser") if shutil.which(n)), None)
+    if not exe:
+        return False
+    port = os.getenv("EGO_CDP_URL", "http://127.0.0.1:9222").rstrip("/").rsplit(":", 1)[-1]
+    subprocess.Popen([exe, f"--remote-debugging-port={port}", f"--user-data-dir={WORK_CHROME_PROFILE}",
+                      "--no-first-run", "--no-default-browser-check", META_URL],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(wait * 2):
+        time.sleep(0.5)
+        if ego_alive():
+            return True
+    return False
+
+
 def meta_research(item, timeout=150):
-    if not ego_alive():
-        raise RuntimeError("ego 브라우저(원격 디버깅 9222)가 꺼져 있습니다. start.bat 이 여는 작업용 ego 창을 켜 두세요.")
+    if not ego_alive() and not start_work_chrome():
+        raise RuntimeError("ego 브라우저(원격 디버깅 9222)가 꺼져 있습니다. start.bat 이 여는 작업용 ego 창을 켜 두세요." if os.name == "nt"
+                           else "작업용 크롬(원격 디버깅 9222)을 띄우지 못했습니다. google-chrome 이 설치돼 있는지 확인하세요.")
     from playwright.sync_api import sync_playwright
 
     prompt = meta_prompt(item)
@@ -200,7 +229,7 @@ def meta_research(item, timeout=150):
                 except Exception:
                     continue
             if box is None:
-                raise RuntimeError("meta.ai 입력창을 찾지 못했습니다. 작업용 ego 창에서 meta.ai 로그인 상태를 확인하세요.")
+                raise RuntimeError(f"meta.ai 입력창을 찾지 못했습니다. {WORK_NAME}에서 meta.ai 로그인 상태를 확인하세요.")
             box.click()
             page.keyboard.insert_text(prompt)
             page.keyboard.press("Enter")
@@ -209,7 +238,7 @@ def meta_research(item, timeout=150):
                 time.sleep(2)
                 for t in GATE_TEXTS:
                     if page.get_by_text(t).count():
-                        raise RuntimeError("meta.ai 첫 사용 설정(생년월일·로그인)이 필요합니다. 작업용 ego 창에서 한 번 해 주세요.")
+                        raise RuntimeError(f"meta.ai 첫 사용 설정(생년월일·로그인)이 필요합니다. {WORK_NAME}에서 한 번 해 주세요.")
                 main = page.locator("main")
                 body = (main.first.inner_text() if main.count() else page.inner_text("body")).replace(prompt, "")
                 posts = _json_in(body)

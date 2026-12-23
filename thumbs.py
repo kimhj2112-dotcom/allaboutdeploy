@@ -25,7 +25,8 @@ import research
 ROOT = Path(__file__).resolve().parent
 THUMBS = ROOT / "data" / "thumbs"
 INDEX = THUMBS / "index.json"
-TEMPLIT = Path(os.getenv("TEMPLITSELEC_DIR", str(Path(os.getenv("ALLABOUT_HOME", r"C:\Users\T470")) / "templitselec")))
+# 윈도우 C:\Users\T470\templitselec · 리눅스 ~/templitselec (홈 폴더 기준, 환경변수로 바꿀 수 있음)
+TEMPLIT = Path(os.getenv("TEMPLITSELEC_DIR") or Path(os.getenv("ALLABOUT_HOME") or Path.home()) / "templitselec")
 SLOTS = ("thumb", "cover")  # thumb = 가로/정사각 대표 이미지, cover = 세로(숏폼·릴스) 커버
 DATA_URL = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,(.+)$", re.S)
 _lock = threading.Lock()

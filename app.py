@@ -845,7 +845,10 @@ def tv_info():
 
 @app.post("/api/tv/setup")
 def tv_setup():
-    tv.run_setup()
+    try:
+        tv.run_setup()
+    except RuntimeError as e:
+        return err(str(e))
     return jsonify(ok=True)
 
 
@@ -870,7 +873,10 @@ def tv_connect_status(cid):
 
 @app.post("/api/tv/mirror")
 def tv_mirror():
-    tv.open_mirroring()
+    try:
+        tv.open_mirroring()
+    except RuntimeError as e:
+        return err(str(e))
     return jsonify(ok=True)
 
 

@@ -70,6 +70,8 @@ def networks():
         "} | ConvertTo-Json -Compress"
     )
     result = []
+    if os.name != "nt":
+        return _linux_networks()
     try:
         raw = _powershell(script, timeout=20)
         items = json.loads(raw) if raw else []
@@ -99,7 +101,43 @@ def networks():
     return result
 
 
+def _linux_networks():
+    """리눅스: `ip -j -4 addr`로 주소를 읽는다. 윈도우의 '공용/개인' 구분이 없어 모두 개인(Private)으로 본다."""
+    result = []
+    try:
+        out = subprocess.run(["ip", "-j", "-4", "addr"], capture_output=True, timeout=5)
+        items = json.loads(out.stdout.decode("utf-8", "replace") or "[]")
+    except Exception:
+        items = []
+    names = {}  # 장치 → 와이파이 이름 (NetworkManager가 있으면)
+    try:
+        nm = subprocess.run(["nmcli", "-t", "-f", "DEVICE,CONNECTION", "dev"], capture_output=True, timeout=5)
+        for line in nm.stdout.decode("utf-8", "replace").splitlines():
+            dev, _, con = line.partition(":")
+            if con:
+                names[dev] = con
+    except Exception:
+        pass
+    for it in items:
+        alias = it.get("ifname") or ""
+        if alias == "lo" or alias.startswith(("docker", "br-", "veth", "virbr")) or any(v in alias.lower() for v in VIRTUAL):
+            continue
+        for a in it.get("addr_info") or []:
+            try:
+                ip = ipaddress.ip_address(a.get("local", ""))
+            except ValueError:
+                continue
+            if ip.is_loopback or ip.is_link_local or ip in ipaddress.ip_network("100.64.0.0/10"):
+                continue
+            result.append({"alias": alias, "name": names.get(alias, alias), "category": "Private",
+                           "ip": str(ip), "url": f"http://{ip}:{port()}/tv"})
+    _net_cache.update(at=time.time(), data=result)
+    return result
+
+
 def firewall_rule_exists():
+    if os.name != "nt":
+        return True  # 리눅스는 윈도우 방화벽 규칙이 없다 (ufw를 켰다면 8780 포트를 직접 열어야 함)
     try:
         r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE_NAME}"],
                            capture_output=True, timeout=8, creationflags=NO_WINDOW)
@@ -126,6 +164,8 @@ def info():
 def run_setup():
     """관리자 승인 창(UAC)을 띄워 tv-setup.ps1 실행. 창은 PC 화면에 뜬다."""
     _net_cache["at"] = 0
+    if os.name != "nt":
+        raise RuntimeError("리눅스에서는 필요 없습니다. 방화벽(ufw)을 켰다면 터미널에서: sudo ufw allow 8780/tcp")
     script = str(ROOT / "tv-setup.ps1")
     args = f"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -Port {port()}"
     ps = f"Start-Process powershell -Verb RunAs -ArgumentList '{args}'"
@@ -134,6 +174,8 @@ def run_setup():
 
 def open_mirroring():
     """Windows '연결'(Win+K) 화면 미러링 패널을 연다."""
+    if os.name != "nt":
+        raise RuntimeError("화면 미러링 패널은 윈도우에만 있습니다. TV 브라우저에서 /tv 주소를 직접 여세요.")
     try:
         os.startfile("ms-settings-connectabledevices:devicediscovery")
     except OSError:

@@ -325,9 +325,12 @@ def last_ideas(item_id):
 
 # ---------------- 제미나이: 배경 이미지 생성 ----------------
 def generate_bg(prompt, aspect="16:9"):
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY 가 없습니다")
+    import gemini_gate as gate
+    # 이미지 생성은 유료(장당 약 0.04달러) → 대시보드 「제미나이 결제 승인」을 받은 결제 키로만
+    try:
+        key = gate.paid_key("allaboutdeploy", "썸네일 배경 이미지 1장", "약 0.04달러", detail=prompt[:120])
+    except (gate.NeedApproval, gate.NoKey) as e:
+        raise RuntimeError(str(e)) from None
     model = os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
     body = {"contents": [{"parts": [{"text": (
         f"{prompt}\nYouTube thumbnail background, aspect ratio {aspect}, bold high-contrast composition, "

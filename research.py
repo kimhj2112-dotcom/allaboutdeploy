@@ -75,14 +75,19 @@ def latest_for(item_id):
 
 # ---------------- 제미나이 ----------------
 def _gemini(parts, grounded=False, timeout=180):
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY 가 없습니다 (사용자 환경변수 또는 .env)")
+    import gemini_gate as gate
+    # 글 · 조사는 무료 키로만 (gemini_gate.py). 무료 키를 아직 안 넣었으면 대시보드 승인을 받는다
+    try:
+        key = gate.text_key("allaboutdeploy", "정보 수집 · 썸네일 아이디어")
+    except (gate.NeedApproval, gate.NoKey) as e:
+        raise RuntimeError(str(e)) from None
+    model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    if gate.is_paid_model(model):  # .env 로 유료 모델을 골라 두었어도 무료 모델로
+        model = "gemini-flash-latest"
     body = {"contents": [{"parts": parts}]}
     if grounded:
         body["tools"] = [{"google_search": {}}]
-    r = requests.post(GEMINI.format(model=os.getenv("GEMINI_MODEL", "gemini-flash-latest")),
-                      params={"key": key}, json=body, timeout=timeout)
+    r = requests.post(GEMINI.format(model=model), params={"key": key}, json=body, timeout=timeout)
     if r.status_code >= 400:
         raise RuntimeError(f"제미나이 오류 {r.status_code}: {r.text[:200]}")
     cand = (r.json().get("candidates") or [{}])[0]

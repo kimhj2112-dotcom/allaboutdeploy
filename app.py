@@ -34,6 +34,7 @@ def _load_env():
 
 _load_env()
 
+import homepage  # noqa: E402
 import platforms  # noqa: E402
 import research  # noqa: E402
 import sources  # noqa: E402
@@ -115,7 +116,7 @@ def index():
 def static_file(name):
     if name == "favicon.ico":
         return "", 204
-    if name in ("app.js", "style.css", "tv.js", "thumb.js"):
+    if name in ("app.js", "style.css", "tv.js", "thumb.js", "homepage.js"):
         return send_from_directory(ROOT / "static", name)
     if name == "tv":
         return send_from_directory(ROOT / "static", "tv.html")
@@ -572,6 +573,7 @@ def _update_job(job_id, **kw):
         write_json(DEPLOYS, jobs)
 
 
+HOME_PLATFORM = "homepage"    # 홈페이지 게시 (GitHub 저장소 → Render) — homepage.py · prompts/homepage.md
 THUMB_PLATFORM = "thumbnail"   # 썸네일 자동 제작 작업 (배포처가 아님 — 같은 묶음의 배포 작업들이 이 작업을 기다린다)
 
 
@@ -602,7 +604,8 @@ def _fill(prompt, values):
 def _launch(job):
     """대기열에서 꺼낸 작업 하나를 Paseo 에이전트로 실행."""
     is_thumb = job["platform"] == THUMB_PLATFORM
-    p = {"name": "썸네일 제작"} if is_thumb else platforms.BY_ID[job["platform"]]
+    is_home = job["platform"] == HOME_PLATFORM
+    p = {"name": "썸네일 제작"} if is_thumb else {"name": "홈페이지"} if is_home else platforms.BY_ID[job["platform"]]
     if job.get("after") and not is_thumb:
         # 썸네일 작업이 붙인 이미지가 들어가도록 패키지를 지금 다시 만든다
         item = sources.get(job["item_id"])
@@ -617,7 +620,14 @@ def _launch(job):
         _update_job(job["id"], status="starting", agent_id="dry-" + job["id"], started=datetime.now().isoformat(timespec="seconds"),
                     note="시험 모드 — 에이전트를 실행하지 않음 (tools/deploy_log.py 로 상태를 바꿔 보세요)")
         return
-    if is_thumb:
+    if is_home:
+        pkg = read_json(Path(job["package"]), {})
+        # 홈페이지 게시는 PC와 상관없이 Claude in Chrome 으로 (prompts/homepage.md 는 크롬판만 있음)
+        prompt = _fill(pick_browser((ROOT / "prompts" / "homepage.md").read_text(encoding="utf-8")), {
+            "JOB_ID": job["id"], "REPO": pkg.get("repo", ""), "REPO_URL": pkg.get("repo_url", ""), "BRANCH": pkg.get("branch", ""),
+            "BRANCH_URL": pkg.get("branch_url", ""), "SITE_NAME": pkg.get("site_name", ""), "COMMIT": pkg.get("commit", ""),
+            "RENDER_URL": pkg.get("render_url") or "(아직 없음 — 처음 연결)", "PACKAGE": job["package"]})
+    elif is_thumb:
         work = DATA / "thumbwork" / job["id"]
         work.mkdir(parents=True, exist_ok=True)
         prompt = _fill(pick_browser((ROOT / "prompts" / "thumb.md").read_text(encoding="utf-8")), {
@@ -631,7 +641,7 @@ def _launch(job):
     try:
         r = subprocess.run(paseo_cmd() + [
             "run", "--no-wait", "--json", "--provider", PROVIDER, *(["--mode", MODE] if MODE else []),
-            "--title", f"{'썸네일' if is_thumb else '배포 ' + p['name']} · {job['title'][:30]}",
+            "--title", f"{'썸네일' if is_thumb else '홈페이지 게시' if is_home else '배포 ' + p['name']} · {job['title'][:30]}",
             "--label", "app=allaboutdeploy", "--label", f"job={job['id']}", "--label", f"batch={job.get('batch', '')}",
             "--cwd", str(ROOT), prompt,
         ], capture_output=True, timeout=90, encoding="utf-8", errors="replace", cwd=str(ROOT))
@@ -1131,6 +1141,138 @@ def tv_mirror():
     except RuntimeError as e:
         return err(str(e))
     return jsonify(ok=True)
+
+
+# ---------------- 홈페이지 게시 (GitHub 저장소 → Render) ----------------
+def _home_jobs(s):
+    full = homepage.full_of(s)
+    jobs = [j for j in all_deploys() if j.get("platform") == HOME_PLATFORM and j["item_id"] == f"github:{full}"]
+    jobs.sort(key=lambda j: j["created"], reverse=True)
+    # 에이전트가 남긴 Render 주소를 저장소 기록에 옮긴다 → 다음부터는 브랜치에 올리기만 하면 됨
+    done = next((j for j in jobs if j["status"] == "published" and (j.get("result_url") or "").startswith("https://")), None)
+    if done and homepage.read(s, "site.json", {}).get("render_url") != done["result_url"]:
+        homepage.set_render_url(s, done["result_url"])
+    return jobs
+
+
+def _home_state(s):
+    info = homepage.fetch_repo(homepage.full_of(s))
+    jobs = _home_jobs(s)  # 먼저 — Render 주소를 site.json 에 옮긴 뒤 읽는다
+    return {"slug": s, "repo": {k: v for k, v in info.items() if k not in ("readme_md", "readme_html")},
+            "has_readme": bool(info.get("readme_html")), "design": homepage.get_design(s),
+            "site": homepage.read(s, "site.json", {}), "jobs": jobs[:10], "branch": homepage.BRANCH}
+
+
+def _home_call(fn):
+    try:
+        return fn()
+    except ValueError as e:
+        return err(str(e))
+    except Exception as e:  # 네트워크 · GitHub · git
+        return err(f"{type(e).__name__}: {e}"[:600], 502)
+
+
+@app.get("/api/homepage/repos")
+def home_repos():
+    return _home_call(lambda: jsonify(homepage.list_repos()))
+
+
+@app.get("/api/homepage/styles")
+def home_styles():
+    return jsonify(homepage.styles())
+
+
+@app.post("/api/homepage/open")
+def home_open():
+    """{"repo": "owner/repo" 또는 GitHub 주소}"""
+    b = request.get_json(force=True) or {}
+    return _home_call(lambda: jsonify(_home_state(homepage.slug(homepage.parse_repo(b.get("repo", ""))))))
+
+
+@app.get("/api/homepage/<s>")
+def home_get(s):
+    return _home_call(lambda: jsonify(_home_state(s)))
+
+
+@app.post("/api/homepage/<s>/refresh")
+def home_refresh(s):
+    def go():
+        homepage.fetch_repo(homepage.full_of(s), refresh=True)
+        return jsonify(_home_state(s))
+    return _home_call(go)
+
+
+@app.post("/api/homepage/<s>/design")
+def home_design(s):
+    b = request.get_json(force=True) or {}
+    return _home_call(lambda: jsonify(design=homepage.save_design(s, b)))
+
+
+@app.post("/api/homepage/<s>/image")
+def home_image(s):
+    b = request.get_json(force=True) or {}
+    return _home_call(lambda: jsonify(design=homepage.save_image(s, b.get("image", ""))))
+
+
+@app.delete("/api/homepage/<s>/image")
+def home_image_del(s):
+    return _home_call(lambda: jsonify(design=homepage.clear_image(s)))
+
+
+@app.get("/homepage/preview/<s>/")
+def home_preview(s):
+    return _home_call(lambda: (homepage.build_html(s), 200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}))
+
+
+@app.get("/homepage/preview/<s>/<name>")
+def home_preview_file(s, name):
+    try:
+        img = homepage.image_path(s)
+    except ValueError:
+        abort(404)
+    if not img or img.name != name:
+        abort(404)
+    return send_file(img, max_age=0)
+
+
+@app.post("/api/homepage/<s>/publish")
+def home_publish(s):
+    """만든 페이지를 저장소의 homepage 브랜치에 올리고, Render 연결이 필요하면 크롬 에이전트를 띄운다.
+    {"reconnect": true} 면 Render 주소가 있어도 에이전트로 다시 확인."""
+    b = request.get_json(force=True) or {}
+
+    def go():
+        full = homepage.full_of(s)
+        item_id = f"github:{full}"
+        if any(j["status"] in ACTIVE for j in _home_jobs(s)):
+            return err("이 저장소의 게시 작업이 이미 진행 중입니다.", 409)
+        res = homepage.push(s)
+        site = homepage.read(s, "site.json", {})
+        batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+        job_id = f"{batch}-hp"
+        now = datetime.now()
+        pushed = (f"{now:%H:%M} {homepage.BRANCH} 브랜치에 올림 (커밋 {res['commit']}{', 새 브랜치' if res['new_branch'] else ''}"
+                  f"{'' if res['changed'] else ', 바뀐 것 없음'})")
+        job = {"id": job_id, "batch": batch, "order": 0, "item_id": item_id, "title": full, "platform": HOME_PLATFORM,
+               "platform_name": "🌐 홈페이지 (Render)", "finish": "Render 무료 정적 사이트", "target": res["branch_url"],
+               "created": now.isoformat(timespec="seconds"), "log": [pushed]}
+        if site.get("render_url") and not b.get("reconnect"):
+            job.update(mode="auto", status="published", result_url=site["render_url"],
+                       log=job["log"] + [f"{now:%H:%M} Render 자동 배포가 브랜치를 받아 1~3분 안에 다시 게시합니다"])
+        else:
+            pkg_path = PACKAGES / f"{job_id}.json"
+            write_json(pkg_path, {"repo": full, "repo_url": f"https://github.com/{full}", "branch": homepage.BRANCH,
+                                  "branch_url": res["branch_url"], "commit": res["commit"], "site_name": homepage.site_name(s),
+                                  "render_url": site.get("render_url", ""), "publish_dir": ".", "build_command": ""})
+            job.update(mode="agent", status="queued", package=str(pkg_path),
+                       log=job["log"] + [f"{now:%H:%M} 크롬(Claude in Chrome)으로 Render 연결을 시작합니다"])
+        with lock:
+            jobs = read_json(DEPLOYS, [])
+            jobs.append(job)
+            write_json(DEPLOYS, jobs)
+        _wake.set()
+        return jsonify(job=job, push=res), 201
+    return _home_call(go)
 
 
 def port_in_use(port):

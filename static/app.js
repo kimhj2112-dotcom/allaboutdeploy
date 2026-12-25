@@ -7,6 +7,7 @@ const STATUS = {
   queued: "대기 중", starting: "에이전트 시작", running: "올리는 중", ready: "게시 직전 멈춤", published: "게시됨",
   login_needed: "로그인 필요", failed: "실패", check: "확인 필요", compose: "메일 작성 화면 열림", manual: "직접 진행", skipped: "건너뜀",
   review: "확인 대기 — 썸네일을 보고 골라 주세요",
+  payment_needed: "결제 승인 필요 — 멈춤",
 };
 const ACTIVE = ["queued", "starting", "running"];
 

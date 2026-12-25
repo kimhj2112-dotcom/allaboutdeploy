@@ -36,7 +36,19 @@ makemusic · makelong · makeshort · higsmake · trendblog 에서 만든 **음�
    - **📚 참고 자료**: templitselec(`TEMPLITSELEC_DIR`) 의 썸네일 사이트 · 구성 팁을 그대로 보여 줌
    - 저장: `data/thumbs/<콘텐츠>/` (이미지 + 다시 고칠 수 있는 디자인). 「이 콘텐츠 썸네일로 쓰기」면 배포할 때 원래 썸네일 대신 이 이미지가 올라간다
      (가로 = 대표 썸네일 `thumb`, 세로 = 숏폼 · 릴스 커버 `cover`). 원본 작업실 파일은 건드리지 않는다. 유튜브 2MB 제한에 맞춰 자동 압축.
-5. **배포 기록** 탭: 상태(게시 직전 멈춤 · 게시됨 · 로그인 필요 · 실패)와 결과 링크.
+5. **🌐 홈페이지 게시** 탭: 내 GitHub 저장소를 골라 소개 홈페이지를 만들고 **Render 무료 정적 사이트**로 게시한다 (`homepage.py` · `prompts/homepage.md`).
+   - ① 저장소: `gh repo list`(gh 로그인)로 내 저장소 목록, 없으면 GitHub API. 주소(`https://github.com/아이디/저장소`)를 직접 넣어도 된다.
+   - ② 스타일: **templitselec 의 홈페이지 스타일** — 「templitselec 기본」(templitselec 사이트의 종이색 + 주황 + Pretendard 그대로)과
+     templitselec 「DESIGN.md」 자료(getdesign.md: Stripe · Linear · Vercel · Apple · Notion · Claude · Spotify · Supabase · Tesla 느낌)의 색 · 글꼴 · 히어로 배치. 히어로 배치 · 강조색은 따로 바꿀 수 있다. templitselec 의 홈페이지 섹션 구성도 참고로 보인다.
+   - ③ 프론트 이미지: 끌어다 놓기 · 고르기 · Ctrl+V 로 맨 앞(히어로) 이미지를 바꾼다. ④ 제목 · 한 줄 소개 · 버튼 · README 넣기 → 오른쪽 미리보기(PC · 휴대폰).
+   - ⑤ **🚀 Render로 게시**: 저장소의 `homepage` 브랜치(`HOMEPAGE_BRANCH`)에 `index.html` · 프론트 이미지 · `render.yaml` 만 올린다 — **main 은 건드리지 않고**, 브랜치가 없으면 코드와 섞이지 않는 빈 브랜치로 만든다. 강제 push 없음.
+     처음 한 번은 Paseo 에이전트가 **Claude in Chrome**(로그인된 내 크롬, 윈도우 · 리눅스 모두)으로 Render 에 Static Site 를 만든다 (브랜치 `homepage` · Publish Directory `.` · 빌드 없음).
+     Render 주소가 기록된 뒤에는 브랜치에 올리기만 하면 Render 가 자동으로 다시 게시한다. 「Render 연결 다시 확인」으로 에이전트를 다시 부를 수 있다.
+   - **결제는 하지 않는다**: Static Site 는 무료. 카드 입력 · 유료 플랜 · Upgrade 화면이 나오면 에이전트가 멈추고 「결제 승인 필요」로 표시한다. Web Service · DB 는 만들지 않는다.
+   - 처음 쓸 때: 크롬에서 Render 에 GitHub 로 로그인(에이전트는 비밀번호를 넣지 않음), 크롬 Claude 확장에서 dashboard.render.com · github.com 허용.
+     리눅스 PC 에 `gh` 가 없으면 `gh auth login` 을 한 번 하거나(push 도 gh 로그인을 쓴다) `.env` 에 `GITHUB_USER` 를 넣는다.
+   - 기록: `data/homepage/<아이디__저장소>/` (디자인 · 이미지 · README · Render 주소) — PC 에만 있다.
+6. **배포 기록** 탭: 상태(게시 직전 멈춤 · 게시됨 · 로그인 필요 · 실패)와 결과 링크.
 
 ## 리눅스 PC: 크롬으로 배포 + 썸네일 자동 제작
 윈도우 노트북은 그대로 ego 브라우저를 쓰고, 리눅스 PC(`os.name != "nt"`, 또는 `AGENT_BROWSER=chrome`)는 아래처럼 동작한다.

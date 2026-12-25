@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "data"
-STATUSES = ["running", "ready", "published", "login_needed", "failed"]
+STATUSES = ["running", "ready", "published", "login_needed", "payment_needed", "failed"]  # payment_needed: 결제 화면이 나와 멈춤 (사용자 승인 필요)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("job_id")

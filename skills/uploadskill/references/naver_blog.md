@@ -22,3 +22,4 @@
 ## 안 된 방법
 
 ## 기록
+- 2026-12-25 20261225-124352-4dd6-00: 약 2분 · 실패 — Claude in Chrome 이 blog.naver.com 을 "Claude cannot access this site" 로 차단(navigate 단계). 확장의 사이트 허용 설정이 필요. 화면 순서는 아직 미검증.

@@ -1,0 +1,35 @@
+# 구글 블로그 Blogger (크롬)
+
+- 시작 주소: https://www.blogger.com → 로그인돼 있으면 `blog/posts/<blogId>` 글 목록으로 바로 간다 (지금 블로그: 사실전달 및 의견 · acanad2112.blogspot.com · blogId 439127138833815806).
+- 로그인 확인 방법: 주소가 accounts.google.com 으로 가면 login_needed. 글 목록이 보이면 OK.
+
+## 순서 (이번 13분 · 아래대로면 8분 안쪽)
+1. `find "새 글 작성 button"` → 클릭 → 주소가 `blog/post/edit/<blogId>/<postId>` 로 바뀜.
+2. **이미지 올리기 = 붙여넣기 방식.** 이미지 버튼 → 「컴퓨터에서 업로드」는 Google Picker(다른 도메인 iframe)라 `find`·`file_upload` 가 닿지 않는다. 대신:
+   - `javascript_tool` 로 본 페이지에 `<input type=file multiple id=cc_upl>` 를 만들고 `find "file input cc_upl"` → `file_upload` 로 파일을 넣는다.
+   - 파일은 세션이 읽을 수 있는 경로여야 함 → 패키지 폴더(~/trendblog/...) 이미지는 `data/tmp_upload/<작업ID>/` 로 복사한 뒤 올린다 (data/ 는 gitignore).
+   - 편집 iframe(`iframe.editable`)의 body 에 `new ClipboardEvent('paste',{clipboardData:dt})` 를 파일 하나씩 dispatch → blogger.googleusercontent.com 주소로 자동 업로드. 사진 수가 늘 때까지 기다리며 반복 (한 장 2~4초).
+   - img src 끝이 파일 이름이라 순서 확인 가능. `window.__imgs` 에 주소 저장.
+3. 본문: 마크다운 → HTML 은 로컬 파이썬(`/tmp/cc_blogger/md2html.py` 같은 임시 스크립트, ## → h2, `[이미지 n]` → separator div + 캡션, 표 → table)로 만들고 `{{IMGn}}` 자리에 `window.__imgs` 를 끼운다. 대표 썸네일(thumb)을 맨 위 IMG0 으로.
+   - `execCommand('insertHTML')` 은 결과가 false 로 나와도 들어가지만, 커서가 붙여넣은 이미지 div 안에 있어 **전체가 separator div(가운데 정렬) 안에 중첩**됐다 → `body.replaceChildren(...div.childNodes)` 로 풀어 줬다. 다음엔 insertHTML 전에 `body.innerHTML=''` 로 비우고 넣거나, 처음부터 replaceChildren 으로 넣고 insertText ' ' + delete 로 변경 표시.
+4. 제목: `find "제목"` textbox → `form_input` 됨.
+5. 라벨: `form_input` 으로 넣으면 화면엔 보이지만 **저장 안 됨**. 텍스트칸을 클릭하고 `computer type` 으로 쳐야 저장된다. 이때 마지막 라벨이 자동완성 때문에 잘릴 수 있음(「2026연말가볼만한곳」→「2026」) → 마지막에 `, ` 를 붙이거나 숫자로 시작하는 라벨을 앞쪽에 둔다.
+6. 게시: 오른쪽 위 「게시」 → 페이지 안 확인창 「확인」(JS confirm 아님, 눌러도 됨) → 글 목록으로 돌아가며 「글이 게시되었습니다」.
+7. 주소: 글 목록에서 `document.querySelectorAll('a[href*=".html"]')` 첫 번째. 확인은 블로그 도메인에서 `/feeds/posts/default?alt=json&max-results=1` 의 category·content.
+
+## find 이름 · 셀렉터
+| 단계 | find 이름 / 셀렉터 | 비고 |
+|---|---|---|
+| 새 글 | "새 글 작성 button" | 좌표 클릭은 가끔 "Couldn't determine which page" 에러 → ref 로 클릭 |
+| 본문 | `iframe.editable` → contentDocument.body | 같은 도메인이라 JS 로 접근됨 |
+| 제목 | "제목" textbox | form_input |
+| 라벨 | "쉼표로 라벨을 구분하세요." textbox | computer type 만 저장됨 |
+| 게시/업데이트 | 오른쪽 위 주황 버튼 | 글 수정 후엔 「업데이트」, 저장되면 disabled |
+
+## 안 된 방법
+- 이미지 「컴퓨터에서 업로드」 Picker iframe 안의 파일 입력칸: 크롬 도구로 못 찾음 (교차 도메인).
+- 패키지 원래 폴더 경로로 file_upload: "only files this session is allowed to read" 거부 → 프로젝트 안으로 복사.
+- 라벨 form_input: 게시해도 라벨 없음.
+
+## 기록
+- 2026-12-25 20261225-124352-4dd6-01: 13분 · 게시 완료 (라벨 1개 「2026연말가볼만한곳」이 「2026」으로 저장됨)

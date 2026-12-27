@@ -56,7 +56,7 @@ const fmtSize = (n) => (n > 1e9 ? (n / 1e9).toFixed(1) + "GB" : n > 1e6 ? (n / 1
 $$(".tab").forEach((b) => b.addEventListener("click", () => {
   $$(".tab").forEach((x) => x.classList.toggle("active", x === b));
   $$(".pane").forEach((p) => (p.hidden = p.id !== "tab-" + b.dataset.tab));
-  if (b.dataset.tab === "history") loadDeploys();
+  if (b.dataset.tab === "history") loadChannels().catch(() => {}).then(loadDeploys);
   if (b.dataset.tab === "places") renderPlaces();
   if (b.dataset.tab === "thumbs") openThumbs(current && current.id);
 }));
@@ -635,10 +635,40 @@ async function loadDeploys() {
     <tr><td>${esc(d.created.replace("T", " ").slice(5, 16))}</td><td>${esc(d.title)}</td><td>${esc(d.platform_name)}<br><span class="log">${esc(d.target || "")}</span></td>
       <td>${esc(d.finish || "")}</td>
       <td><span class="dot ${esc(d.status)}">${ACTIVE.includes(d.status) ? "<span class='spin'>◐</span> " : ""}${esc(STATUS[d.status] || d.status)}</span></td>
-      <td>${d.result_url ? `<a href="${esc(d.result_url)}" target="_blank" rel="noopener">열기 ↗</a>` : ""}<div class="log">${(d.log || []).slice(-3).map(esc).join("<br>")}</div></td></tr>`).join("")
+      <td>${d.result_url ? `<a href="${esc(d.result_url)}" target="_blank" rel="noopener">열기 ↗</a>` : channelUrl(d.platform) && ["published", "ready"].includes(d.status) ? `<a href="${esc(channelUrl(d.platform))}" target="_blank" rel="noopener">내 채널에서 보기 ↗</a>` : ""}<div class="log">${(d.log || []).slice(-3).map(esc).join("<br>")}</div></td></tr>`).join("")
     || `<tr><td colspan="6" class="hint">아직 배포 기록이 없습니다.</td></tr>`;
   if (!$("#tab-history").hidden && deploys.some((d) => ACTIVE.includes(d.status))) deployTimer = setTimeout(loadDeploys, 5000);
 }
+/* ---------------- 내 채널 바로가기 (구글 드라이브 allaboutdeploy/channels.json) ---------------- */
+let CHANNELS = [];
+async function loadChannels() {
+  CHANNELS = (await api("/api/channels")).channels;
+  const set = CHANNELS.filter((c) => c.url);
+  $("#channelLinks").innerHTML = set.length
+    ? set.map((c) => `<a class="btn ghost small" href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)} ↗</a>`).join("")
+    : `<span class="hint">아직 없음 — 「주소 고치기」로 넣으세요</span>`;
+}
+const channelUrl = (plat) => (CHANNELS.find((c) => c.platform === plat) || {}).url || "";
+$("#channelEdit").addEventListener("click", () => {
+  const f = $("#channelForm");
+  if (!f.hidden) return (f.hidden = true);
+  f.innerHTML = CHANNELS.map((c) => `<label for="ch-${esc(c.platform)}">${esc(c.name)}</label>
+      <input id="ch-${esc(c.platform)}" name="${esc(c.platform)}" value="${esc(c.url)}" placeholder="https://… (내 채널 · 블로그 첫 화면)">`).join("")
+    + `<div class="channel-actions"><button class="btn accent small" type="submit">저장</button><button class="btn ghost small" type="button" data-close>닫기</button></div>`;
+  f.hidden = false;
+});
+$("#channelForm").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) $("#channelForm").hidden = true; });
+$("#channelForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await postJSON("/api/channels", Object.fromEntries(new FormData(e.target)));
+    $("#channelForm").hidden = true;
+    await loadChannels();
+    loadDeploys();
+    toast("채널 주소를 저장했습니다 (구글 드라이브 allaboutdeploy/channels.json)");
+  } catch (err) { toast(err.message); }
+});
+
 /* ---------------- 시작 ---------------- */
 (async () => {
   await loadConfig();

@@ -254,6 +254,12 @@
     <div class="history-head">
       <h1>배포 기록</h1>
     </div>
+    <div class="channels">
+      <span class="kicker">내 채널에서 확인</span>
+      <span id="channelLinks"></span>
+      <button id="channelEdit" class="btn ghost small" type="button">✏️ 주소 고치기</button>
+    </div>
+    <form id="channelForm" class="channel-form" hidden></form>
     <table class="history">
       <thead><tr><th>시각</th><th>콘텐츠</th><th>배포처</th><th>방식</th><th>상태</th><th>결과</th></tr></thead>
       <tbody id="deployRows"></tbody>

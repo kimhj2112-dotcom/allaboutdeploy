@@ -289,6 +289,40 @@ def get_platforms():
     return jsonify(platforms=platforms.PLATFORMS, kinds=platforms.KIND_LABEL, accounts=accounts())
 
 
+# ---------------- 내 채널 바로가기 (배포한 글 · 영상을 확인하는 곳) ----------------
+# 공개 저장소라 내 채널 주소는 코드에 두지 않고 구글 드라이브(두 PC 공통)에 둔다.
+CHANNELS = sources.DRIVE / "allaboutdeploy" / "channels.json"
+CHANNEL_PLATFORMS = ["blogger", "naver_blog", "instagram", "threads", "facebook", "youtube"]
+
+
+def channels():
+    saved = read_json(CHANNELS, {}) if CHANNELS.is_file() else {}
+    return [{"platform": p, "name": platforms.BY_ID[p]["name"], "url": saved.get(p, "")} for p in CHANNEL_PLATFORMS]
+
+
+@app.get("/api/channels")
+def get_channels():
+    return jsonify(channels=channels(), file=str(CHANNELS))
+
+
+@app.post("/api/channels")
+def save_channels():
+    b = request.get_json(force=True) or {}
+    out = {}
+    for p in CHANNEL_PLATFORMS:
+        url = (b.get(p) or "").strip()
+        if url:
+            msg = platforms.check_url(p, url)
+            if msg:
+                return err(f"{platforms.BY_ID[p]['name']}: {msg}")
+            out[p] = url
+    if not CHANNELS.parent.parent.is_dir():
+        return err(f"구글 드라이브를 찾을 수 없습니다: {CHANNELS.parent.parent}", 500)
+    CHANNELS.parent.mkdir(exist_ok=True)
+    write_json(CHANNELS, out)
+    return jsonify(channels=channels())
+
+
 @app.post("/api/accounts")
 def add_account():
     b = request.get_json(force=True) or {}

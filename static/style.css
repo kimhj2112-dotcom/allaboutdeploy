@@ -185,6 +185,10 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
 .acc-list button { border: 0; background: none; color: var(--bad); cursor: pointer; }
 
 /* 기록 */
+.channels { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.channels #channelLinks { display: flex; gap: 6px; flex-wrap: wrap; }
+.channel-form { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin: 0 0 16px; max-width: 640px; }
+.channel-form .channel-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 .history-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .history { width: 100%; border-collapse: collapse; background: var(--card); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
 .history th { text-align: left; font: 600 11px var(--mono); letter-spacing: .08em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }

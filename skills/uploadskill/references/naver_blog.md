@@ -20,6 +20,8 @@
 | 발행 | "상단 발행 버튼" | 설정 패널이 열림 |
 
 ## 안 된 방법
+- Claude in Chrome 이 blog.naver.com 을 "Claude cannot access this site" 로 막음 (2026-12-25, 2026-12-27 두 번). 도구가 다른 방법으로 들어가지 말라고 하므로 다시 시도하지 말고 바로 failed 로 남길 것. 크롬 확장 설정에서 사용자가 blog.naver.com 을 허용해야 함.
 
 ## 기록
 - 2026-12-25 20261225-124352-4dd6-00: 약 2분 · 실패 — Claude in Chrome 이 blog.naver.com 을 "Claude cannot access this site" 로 차단(navigate 단계). 확장의 사이트 허용 설정이 필요. 화면 순서는 아직 미검증.
+- 2026-12-27 20261227-195552-fa9b-02: 약 2분 · 실패 — 같은 사이트 차단(navigate 단계). 화면 순서는 아직 확인 못 함.

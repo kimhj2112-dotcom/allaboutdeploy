@@ -23,12 +23,6 @@
     </nav>
     <div class="top-right">
       <div id="lights" class="lights"></div>
-      <button id="tvBtn" class="icon-btn" type="button" title="TV로 보기 — 같은 와이파이·핫스팟의 스마트 TV에 띄우기" aria-label="TV로 보기">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/><path d="M6 13.5a3 3 0 0 1 3 3M6 10.5a6 6 0 0 1 6 6"/>
-        </svg>
-        <span>TV로 보기</span>
-      </button>
     </div>
   </header>
 
@@ -259,7 +253,6 @@
   <main id="tab-history" class="pane" hidden>
     <div class="history-head">
       <h1>배포 기록</h1>
-      <button id="castBoard" class="btn ghost small" type="button">📺 현황판을 TV로</button>
     </div>
     <table class="history">
       <thead><tr><th>시각</th><th>콘텐츠</th><th>배포처</th><th>방식</th><th>상태</th><th>결과</th></tr></thead>
@@ -298,41 +291,6 @@
     </form>
   </dialog>
 
-  <!-- ================= TV로 보기 ================= -->
-  <dialog id="tvDialog" class="dlg">
-    <form method="dialog" class="dlg-head"><p class="kicker">TV로 보기</p><button class="x" aria-label="닫기">×</button></form>
-    <p id="tvSent" class="tv-sent"></p>
-    <div class="tv-what" id="tvWhat"></div>
-    <div id="tvNet" class="tv-netline"></div>
-    <div id="tvPanel"></div>
-    <details class="tv-help">
-      <summary class="kicker">TV가 목록에 없을 때 · IP 직접 입력</summary>
-      <ol>
-        <li>TV를 켜고, 노트북과 TV를 <b>같은 와이파이</b>에 연결하세요. 밖에서는 휴대폰 핫스팟에 둘 다 연결합니다. 블루투스로는 화면이 전송되지 않습니다.</li>
-        <li>삼성 TV: 설정 › 일반 › 외부 기기 관리자 › 기기 연결 관리자에서 '액세스 알림'을 켜 두세요.</li>
-        <li>TV의 IP 주소(TV 설정 › 일반 › 네트워크 › 네트워크 상태 › IP 설정)를 아래에 넣고 연결할 수도 있습니다.</li>
-        <li>어떤 TV든 TV 인터넷 앱에서 <code id="tvUrl">http://&lt;노트북 IP&gt;:8780/tv</code> 를 한 번 열어 두면, 이후 'TV로 보기'를 누를 때마다 자동으로 바뀝니다.</li>
-      </ol>
-      <form id="tvManual" class="tv-manual"><input id="tvManualIp" placeholder="예: 192.168.0.23" inputmode="decimal"><button class="btn ghost" type="submit">이 IP로 연결</button></form>
-    </details>
-  </dialog>
-
-  <!-- ================= 메모지 (구글 드라이브 allaboutdeploy 폴더) ================= -->
-  <aside id="memo" class="memo" aria-label="메모지">
-    <div id="memoHandle" class="memo-head" title="끌어서 좌우로 이동">
-      <span class="memo-label">✎ 메모 · 드라이브 allaboutdeploy</span>
-      <button id="memoToggle" class="memo-toggle" type="button" aria-label="접기" title="접기">–</button>
-    </div>
-    <form id="memoForm" class="memo-body">
-      <input id="memoTitle" type="text" placeholder="제목" maxlength="200" autocomplete="off">
-      <textarea id="memoText" rows="7" placeholder="배포 아이디어, 계정 정보 위치, 할 일…"></textarea>
-      <label class="memo-link"><input id="memoLink" type="checkbox" checked> 지금 고른 콘텐츠 함께 적기</label>
-      <div class="memo-foot">
-        <span id="memoStatus" class="memo-status"></span>
-        <button id="memoSave" class="btn small" type="submit">저장</button>
-      </div>
-    </form>
-  </aside>
 
   <div id="toast" class="toast" hidden></div>
   <script src="/app.js"></script>

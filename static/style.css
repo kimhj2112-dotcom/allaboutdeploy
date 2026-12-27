@@ -191,47 +191,9 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
 .history td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .history .log { font: 11px var(--mono); color: var(--muted); }
 
-/* TV (writebase 와 같은 흐름) */
-.tv-sent { font-weight: 900; font-size: 17px; margin: 0 0 8px; }
-.tv-what { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.tv-netline .tv-state { margin: 0 0 12px; }
-.tv-state { font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tv-state.blocked { color: var(--bad); font-weight: 700; }
-.tv-stage { font-size: 15px; line-height: 1.6; padding: 14px 0; border-top: 1px solid var(--line); margin: 0; }
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.tv-list { list-style: none; margin: 0 0 12px; padding: 0; }
-.tv-device { width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; padding: 12px 14px; margin-bottom: 6px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-.tv-device:hover, .tv-device:focus { border-color: var(--ink); background: var(--paper); outline: none; }
-.tv-dev-name { font-weight: 700; font-size: 16px; }
-.tv-dev-meta { font: 12px var(--mono); color: var(--body); }
-.tv-ok { border-top: 1px solid var(--line); padding: 14px 0; font-size: 15px; }
-.tv-ok-title { font-weight: 700; color: var(--ok); margin: 0 0 4px; }
-.tv-error { border-top: 2px solid var(--bad); padding: 14px 0; }
-.tv-error-title { color: var(--bad); font-weight: 700; margin: 0 0 10px; }
-.tv-error ol { font-size: 14px; padding-left: 20px; margin: 0 0 12px; }
-.tv-detail { font: 11px var(--mono); color: var(--body); overflow-wrap: anywhere; }
-.tv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.tv-manual { display: flex; gap: 8px; margin-top: 10px; }
-.tv-help { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 8px; font-size: 14px; }
-.tv-help summary { cursor: pointer; }
 
-/* 메모지 */
-.memo { position: fixed; bottom: 16px; right: 16px; width: 320px; z-index: 30; background: #fffbe8; border: 1px solid #e9dc9c; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); overflow: hidden; }
-.memo-head { display: flex; justify-content: space-between; align-items: center; background: var(--ink); color: #fff; padding: 6px 10px; cursor: grab; user-select: none; touch-action: none; }
-.memo.dragging .memo-head { cursor: grabbing; }
-.memo-label { font: 600 11px var(--mono); }
-.memo-toggle { background: none; border: 0; color: #fff; font: 700 16px/1 var(--mono); width: 22px; height: 22px; cursor: pointer; padding: 0; }
-.memo-body { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
-.memo-body input, .memo-body textarea { font-size: 13px; padding: 6px 8px; background: #fff; }
-.memo-body textarea { resize: vertical; min-height: 80px; max-height: 50vh; }
-.memo-link { font-size: 12px; color: var(--body); display: flex; gap: 6px; align-items: center; }
-.memo-link input { width: auto; }
-.memo-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.memo-status { font: 11px var(--mono); color: var(--body); overflow-wrap: anywhere; }
-.memo-status.error { color: var(--bad); font-weight: 600; }
-.memo.collapsed { width: 230px; }
-.memo.collapsed .memo-body { display: none; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 8px; z-index: 50; font-size: 14px; }
 

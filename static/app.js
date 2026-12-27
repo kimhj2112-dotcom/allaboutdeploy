@@ -70,7 +70,7 @@ async function loadConfig() {
     const c = await api("/api/config");
     CONFIG = { ...CONFIG, ...c };
     const L = [["제미나이", c.gemini, "GEMINI_API_KEY"], ["Claude", c.claude, "ANTHROPIC_API_KEY 없음 → 제미나이가 통합"],
-      [c.browser === "chrome" ? "작업용 크롬" : "ego", c.ego, c.browser === "chrome" ? "작업용 크롬(9222)이 꺼져 있음 — 정보 수집 때 자동으로 켜집니다" : "작업용 ego 창(9222)이 꺼져 있음 → start.bat"], ["Paseo", c.paseo, "paseo CLI 없음"], ["드라이브", c.drive, c.memo_dir]];
+      [c.browser === "chrome" ? "작업용 크롬" : "ego", c.ego, c.browser === "chrome" ? "작업용 크롬(9222)이 꺼져 있음 — 정보 수집 때 자동으로 켜집니다" : "작업용 ego 창(9222)이 꺼져 있음 → start.bat"], ["Paseo", c.paseo, "paseo CLI 없음"], ["드라이브", c.drive, c.drive_dir]];
     $("#lights").innerHTML = L.map(([n, on, tip]) => `<span class="light ${on ? "on" : "off"}" title="${esc(on ? "연결됨" : tip)}">${n}</span>`).join("");
   } catch { /* 서버 꺼짐 */ }
 }
@@ -168,8 +168,6 @@ function renderDetail() {
             ${i.body ? `<button class="btn ghost small" data-act="copybody" type="button">본문 복사</button>` : ""}
             <button class="btn accent small" data-act="thumb" type="button">🎨 썸네일 ${i.custom_thumb ? "고치기" : "만들기"}</button>
             ${i.custom_thumb || CONFIG.auto_thumb ? `<button class="btn ghost small" data-act="autothumb" type="button" title="자동 썸네일의 문구 · 배경 이미지를 고치거나 AI로 다시 만들기">✏️ 썸네일 문구 · 이미지 수정</button>` : ""}
-            <button class="icon-btn dark" data-act="tvitem" type="button" title="이 콘텐츠를 TV로 보기">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/><path d="M6 13.5a3 3 0 0 1 3 3M6 10.5a6 6 0 0 1 6 6"/></svg><span>TV로 보기</span></button>
             ${i.source === "custom" ? `<button class="btn ghost small" data-act="delcustom" type="button">삭제</button>` : ""}
           </div>
         </div>
@@ -237,8 +235,6 @@ $("#detail").addEventListener("click", async (e) => {
   if (act === "copybody") return copy(current.body, "본문을 복사했습니다");
   if (act === "thumb") return showTab("thumbs");
   if (act === "autothumb") return openAutoThumb(current.id);
-  if (act === "tvitem") return openTv("item", current.id, current.title);
-  if (act === "tvbrief" && currentBrief) return openTv("brief", currentBrief.id, currentBrief.title + " · 배포 브리핑");
   if (act === "delcustom") {
     if (!confirm("직접 추가한 이 콘텐츠를 목록에서 지울까요? (파일은 지우지 않습니다)")) return;
     await api("/api/items/custom/" + encodeURIComponent(current.id), { method: "DELETE" });
@@ -450,8 +446,7 @@ function renderBrief(b) {
   if (r) {
     const plats = (r.platforms || []).slice().sort((a, c) => (a.priority || 9) - (c.priority || 9));
     html += `
-      <div class="card-head"><div class="brief-head">${esc(r.headline || "")}</div>
-        <button class="icon-btn dark" data-act="tvbrief" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/><path d="M6 13.5a3 3 0 0 1 3 3M6 10.5a6 6 0 0 1 6 6"/></svg><span>브리핑 TV로 보기</span></button></div>
+      <div class="card-head"><div class="brief-head">${esc(r.headline || "")}</div></div>
       <p>${esc(r.summary || "")}</p>
       <p class="hint">통합: ${esc(r.engine || "")} — 아래 문구는 '준비 · 올리기'에 자동으로 들어갑니다.</p>
       <div class="brief-grid">${plats.map((p) => `
@@ -644,242 +639,6 @@ async function loadDeploys() {
     || `<tr><td colspan="6" class="hint">아직 배포 기록이 없습니다.</td></tr>`;
   if (!$("#tab-history").hidden && deploys.some((d) => ACTIVE.includes(d.status))) deployTimer = setTimeout(loadDeploys, 5000);
 }
-$("#castBoard").addEventListener("click", () => openTv("board", null, "배포 현황판"));
-
-/* ---------------- TV로 보기 (writebase 와 같은 흐름) ---------------- */
-let tvDevices = [], tvLastDevice = null, tvNetTimer = null, tvSetupAt = 0;
-
-$("#tvBtn").addEventListener("click", () => {
-  if (currentBrief && currentBrief.status === "done") return openTv("brief", currentBrief.id, currentBrief.title + " · 배포 브리핑");
-  if (current) return openTv("item", current.id, current.title);
-  openTv("board", null, "배포 현황판");
-});
-
-async function openTv(kind, id, label) {
-  const dlg = $("#tvDialog");
-  if (!dlg.open) dlg.showModal();
-  $("#tvNet").innerHTML = "";
-  const opts = [["board", null, "배포 현황판"]];
-  if (current) opts.unshift(["item", current.id, "콘텐츠 미리보기"]);
-  if (currentBrief && currentBrief.status === "done") opts.unshift(["brief", currentBrief.id, "배포 브리핑"]);
-  $("#tvWhat").innerHTML = opts.map(([k, i, n]) => `<button type="button" class="chip ${k === kind ? "active" : ""}" data-k="${k}" data-i="${esc(i || "")}">${n}</button>`).join("");
-  try {
-    await postJSON("/api/tv/cast", { kind, id });
-    $("#tvSent").textContent = `“${label}”`;
-  } catch (e) {
-    $("#tvSent").textContent = "";
-    return showTvError(e);
-  }
-  scanTvs();
-  refreshTvNet();
-  clearInterval(tvNetTimer);
-  tvNetTimer = setInterval(refreshTvNet, 5000);
-}
-$("#tvWhat").addEventListener("click", (e) => {
-  const c = e.target.closest(".chip");
-  if (!c) return;
-  const label = c.dataset.k === "brief" ? currentBrief.title + " · 배포 브리핑" : c.dataset.k === "item" ? current.title : "배포 현황판";
-  postJSON("/api/tv/cast", { kind: c.dataset.k, id: c.dataset.i || null }).then(() => {
-    $$(".chip", $("#tvWhat")).forEach((x) => x.classList.toggle("active", x === c));
-    $("#tvSent").textContent = `“${label}”`;
-    toast("TV 화면을 바꿨습니다 (3초 안에 반영)");
-  }).catch(showTvError);
-});
-$("#tvDialog").addEventListener("close", () => clearInterval(tvNetTimer));
-
-async function scanTvs() {
-  $("#tvPanel").innerHTML = `<p class="tv-stage"><span class="spin">◐</span> 같은 와이파이의 TV를 찾는 중… (5초쯤 걸립니다)</p>`;
-  let data;
-  try {
-    data = await api("/api/tv/devices");
-  } catch (e) {
-    return showTvError(e);
-  }
-  tvDevices = data.devices;
-  if (data.local_ips.length) $("#tvUrl").textContent = `http://${data.local_ips[0]}:8780/tv`;
-  if (!tvDevices.length) {
-    return showTvError({
-      title: "같은 와이파이에서 TV를 찾지 못했습니다",
-      steps: [
-        "TV가 켜져 있는지 확인하세요 (대기 모드면 보이지 않습니다).",
-        "노트북과 TV가 같은 와이파이·핫스팟에 연결돼 있는지 확인하세요. 지금 노트북 주소: " + (data.local_ips.join(", ") || "없음"),
-        "휴대폰 핫스팟은 기기 찾기 신호를 막기도 합니다. 아래 'IP 직접 입력'으로 연결하거나 화면 미러링을 쓰세요.",
-      ],
-      actions: [{ action: "rescan", label: "다시 찾기" }, { action: "mirror", label: "Windows 화면 미러링 열기 (Win+K)" }],
-    });
-  }
-  const KIND = { samsung: "삼성 스마트 TV · 자동 연결", lg: "LG TV · 주소 직접 입력", cast: "크롬캐스트 · 브라우저 전송", other: "기타 기기" };
-  $("#tvPanel").innerHTML = `
-    <p class="kicker">연결할 TV를 고르세요</p>
-    <ul class="tv-list">${tvDevices.map((d, i) => `
-      <li><button type="button" class="tv-device" data-i="${i}">
-        <span class="tv-dev-name">${esc(d.name || d.ip)}${d.showing ? ` <span class="badge">● 지금 표시 중</span>` : ""}</span>
-        <span class="tv-dev-meta">${esc(KIND[d.kind])} · ${esc(d.model || d.maker || "")} · ${esc(d.ip)}</span>
-      </button></li>`).join("")}
-    </ul>
-    <button type="button" class="btn ghost small" data-action="rescan">다시 찾기</button>`;
-}
-
-async function refreshTvNet() {
-  let info;
-  try {
-    info = await api("/api/tv/info");
-  } catch {
-    return;
-  }
-  const wifi = info.networks[0];
-  if (!wifi) {
-    $("#tvNet").innerHTML = `<p class="tv-state blocked">✕ 와이파이에 연결돼 있지 않습니다</p>`;
-    return;
-  }
-  const pending = Date.now() - tvSetupAt < 60000;
-  $("#tvNet").innerHTML = info.ready
-    ? `<p class="tv-state">● ${esc(wifi.name)} · TV 접속 허용됨</p>`
-    : `<p class="tv-state blocked">✕ ${esc(wifi.name)} · Windows가 '공용 네트워크'로 막고 있어 TV가 노트북에 접속할 수 없습니다
-         <button class="btn ghost small" data-action="allow" type="button" ${pending ? "disabled" : ""}>${pending ? "관리자 승인 창에서 '예'를 누르세요…" : "이 네트워크에서 TV 접속 허용"}</button></p>`;
-}
-
-async function connectTv(device) {
-  tvLastDevice = device;
-  const name = esc(device.name || device.ip);
-  const STAGES = {
-    starting: "연결 준비 중…",
-    pairing: `${name}에 연결 중… <b>TV 화면에 '허용' 창이 뜨면 리모컨으로 [허용]을 누르세요.</b> (처음 한 번만)`,
-    launching: "TV에서 인터넷 앱을 여는 중…",
-    waiting_tv: "TV가 화면을 여는 중… (최대 30초)",
-  };
-  let job;
-  try {
-    job = await postJSON("/api/tv/connect", { device });
-  } catch (e) {
-    return showTvError(e);
-  }
-  for (;;) {
-    $("#tvPanel").innerHTML = `<p class="tv-stage"><span class="spin">◐</span> ${STAGES[job.stage] || "연결 중…"}</p>`;
-    await new Promise((r) => setTimeout(r, 1000));
-    try {
-      job = await api(`/api/tv/connect/${job.id}`);
-    } catch (e) {
-      return showTvError(e);
-    }
-    if (job.status === "done") {
-      $("#tvPanel").innerHTML = `<div class="tv-ok"><p class="tv-ok-title">● ${name}에 표시했습니다</p>
-        <p>TV 화면은 켜 둔 채로 두세요. 다음부터는 'TV로 보기'를 누르면 TV 화면이 바로 바뀝니다. 리모컨 ▲▼로 스크롤할 수 있습니다.</p></div>`;
-      return;
-    }
-    if (job.status === "error") return showTvError(job.error);
-  }
-}
-
-function showTvError(err) {
-  const steps = err.steps || [];
-  const actions = err.actions || [{ action: "rescan", label: "TV 다시 찾기" }];
-  $("#tvPanel").innerHTML = `
-    <div class="tv-error">
-      <p class="tv-error-title">✕ ${esc(err.title || "연결하지 못했습니다")}</p>
-      ${steps.length ? `<p class="kicker">해결 방법</p><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
-      ${err.detail ? `<p class="tv-detail">${esc(err.detail)}</p>` : ""}
-      <div class="tv-actions">${actions.map((a) => `<button type="button" class="btn ghost small" data-action="${esc(a.action)}">${esc(a.label)}</button>`).join("")}</div>
-    </div>`;
-}
-
-$("#tvDialog").addEventListener("click", async (e) => {
-  const dev = e.target.closest(".tv-device");
-  if (dev) return connectTv(tvDevices[dev.dataset.i]);
-  const b = e.target.closest("[data-action]");
-  if (!b) return;
-  const act = b.dataset.action;
-  if (act === "rescan") return scanTvs();
-  if (act === "retry") return tvLastDevice ? connectTv(tvLastDevice) : scanTvs();
-  if (act === "mirror") return postJSON("/api/tv/mirror").catch(showTvError);
-  if (act === "allow") {
-    tvSetupAt = Date.now();
-    b.disabled = true;
-    b.textContent = "관리자 승인 창에서 '예'를 누르세요…";
-    try {
-      await postJSON("/api/tv/setup");
-    } catch (err) {
-      tvSetupAt = 0;
-      showTvError(err);
-    }
-    setTimeout(refreshTvNet, 8000);
-  }
-});
-$("#tvManual").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const ip = $("#tvManualIp").value.trim();
-  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return showTvError({ title: "IP 주소 형식이 아닙니다", steps: ["예: 192.168.0.23"] });
-  connectTv({ ip, name: ip, kind: "unknown" });
-});
-
-/* ---------------- 메모지 → 구글 드라이브 allaboutdeploy ---------------- */
-(() => {
-  const memo = $("#memo"), handle = $("#memoHandle"), title = $("#memoTitle"), text = $("#memoText");
-  const status = $("#memoStatus"), saveBtn = $("#memoSave"), toggle = $("#memoToggle");
-  const KEY = "allaboutdeploy.memo";
-  const st = JSON.parse(localStorage.getItem(KEY) || "{}");
-  const persist = () => localStorage.setItem(KEY, JSON.stringify(st));
-  title.value = st.title || "";
-  text.value = st.body || "";
-  const vw = () => document.documentElement.clientWidth;
-  function place(right) {
-    const max = Math.max(8, vw() - memo.offsetWidth - 8);
-    memo.style.right = `${Math.min(Math.max(8, right), max)}px`;
-  }
-  const setCollapsed = (on) => {
-    memo.classList.toggle("collapsed", on);
-    toggle.textContent = on ? "+" : "–";
-    toggle.title = toggle.ariaLabel = on ? "펼치기" : "접기";
-    st.collapsed = on;
-    persist();
-    place(st.right ?? 16);
-  };
-  let drag = null;
-  handle.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("button")) return;
-    drag = { x: e.clientX, right: memo.getBoundingClientRect().right };
-    memo.classList.add("dragging");
-    handle.setPointerCapture(e.pointerId);
-  });
-  handle.addEventListener("pointermove", (e) => {
-    if (drag) place(vw() - (drag.right + (e.clientX - drag.x)));
-  });
-  const end = () => {
-    if (!drag) return;
-    drag = null;
-    memo.classList.remove("dragging");
-    st.right = parseInt(memo.style.right, 10);
-    persist();
-  };
-  handle.addEventListener("pointerup", end);
-  handle.addEventListener("pointercancel", end);
-  window.addEventListener("resize", () => place(st.right ?? 16));
-  toggle.addEventListener("click", () => setCollapsed(!memo.classList.contains("collapsed")));
-  for (const el of [title, text]) el.addEventListener("input", () => { st.title = title.value; st.body = text.value; persist(); });
-  const show = (msg, isError = false) => { status.textContent = msg; status.classList.toggle("error", isError); };
-
-  $("#memoForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!title.value.trim()) return show("제목을 입력해 주세요.", true), title.focus();
-    if (!text.value.trim()) return show("본문을 입력해 주세요.", true), text.focus();
-    saveBtn.disabled = true;
-    saveBtn.textContent = "저장 중…";
-    try {
-      const data = await postJSON("/api/memo", { title: title.value, body: text.value, item_id: $("#memoLink").checked && current ? current.id : null });
-      show(`저장됨 · allaboutdeploy/${data.name}`);
-      title.value = text.value = "";
-      st.title = st.body = "";
-      persist();
-    } catch (err) {
-      show(`저장 실패: ${err.message}`, true);
-    } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = "저장";
-    }
-  });
-  setCollapsed(!!st.collapsed);
-})();
-
 /* ---------------- 시작 ---------------- */
 (async () => {
   await loadConfig();

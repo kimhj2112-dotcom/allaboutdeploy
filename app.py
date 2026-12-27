@@ -41,8 +41,6 @@ import research  # noqa: E402
 import sources  # noqa: E402
 import thumbgen  # noqa: E402
 import thumbs  # noqa: E402
-import tv  # noqa: E402
-import tv_devices  # noqa: E402
 
 app = Flask(__name__, static_folder=None)
 DATA = ROOT / "data"
@@ -50,7 +48,6 @@ ACCOUNTS = DATA / "accounts.json"
 DEPLOYS = DATA / "deploys.json"
 PACKAGES = DATA / "packages"
 PORT = int(os.getenv("PORT", 8780))
-MEMO_DIR = Path(os.getenv("MEMO_DIR", str(sources.DRIVE / "allaboutdeploy")))
 PROVIDER = os.getenv("ALLABOUT_PROVIDER", "claude")
 
 
@@ -97,12 +94,16 @@ def err(msg, code=400):
 
 
 # ---------------- 접근 범위 ----------------
-# 서버는 TV가 접속할 수 있게 0.0.0.0 에서 듣지만, TV·다른 기기는 보기 전용 주소만 쓸 수 있다.
-REMOTE_OK = re.compile(r"^/(tv|tv\.js|style\.css|favicon\.ico|api/tv/state|api/board|api/research/[0-9-a-f]+|api/item|media/.+|thumbs/.+)$")
+# 서버는 0.0.0.0 에서 듣지만, 이 PC · 내 Tailscale 기기가 아닌 곳은 보기 전용 주소만 쓸 수 있다.
+REMOTE_OK = re.compile(r"^/(style\.css|favicon\.ico|api/research/[0-9-a-f]+|api/item|media/.+|thumbs/.+)$")
 
 
 # 내 Tailscale 기기(폰 · 노트북)는 이 PC와 똑같이 전체를 쓸 수 있다. 같은 와이파이의 다른 기기는 여전히 보기 전용.
 TAILSCALE_NETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+
+def is_local(addr):
+    return addr in ("127.0.0.1", "::1", "localhost")
 
 
 def is_tailscale(addr):
@@ -116,7 +117,7 @@ def is_tailscale(addr):
 @app.before_request
 def guard():
     addr = request.remote_addr
-    if not (tv.is_local(addr) or is_tailscale(addr)) and not REMOTE_OK.match(request.path):
+    if not (is_local(addr) or is_tailscale(addr)) and not REMOTE_OK.match(request.path):
         return err("이 PC에서만 쓸 수 있습니다.", 403)
 
 
@@ -130,10 +131,8 @@ def index():
 def static_file(name):
     if name == "favicon.ico":
         return "", 204
-    if name in ("app.js", "style.css", "tv.js", "thumb.js", "homepage.js"):
+    if name in ("app.js", "style.css", "thumb.js", "homepage.js"):
         return send_from_directory(ROOT / "static", name)
-    if name == "tv":
-        return send_from_directory(ROOT / "static", "tv.html")
     abort(404)
 
 
@@ -184,7 +183,7 @@ def config():
     return jsonify(
         gemini=bool(os.getenv("GEMINI_API_KEY")), claude=bool(os.getenv("ANTHROPIC_API_KEY")),
         ego=research.ego_alive(), paseo=paseo, mode=MODE or "default",
-        memo_dir=str(MEMO_DIR), drive=sources.DRIVE.is_dir(), port=PORT,
+        drive_dir=str(sources.DRIVE), drive=sources.DRIVE.is_dir(), port=PORT,
         browser=AGENT_BROWSER, browser_name=BROWSER_NAME, auto_thumb=AUTO_THUMB, default_targets=DEFAULT_TARGETS,
     )
 
@@ -1061,102 +1060,6 @@ def approve_thumb(job_id):
     return jsonify(ok=True)
 
 
-@app.get("/api/board")
-def board():
-    """TV 현황판: 최근 배포 + 콘텐츠별 배포 수."""
-    jobs = sorted(all_deploys(), key=lambda j: (j["created"], j.get("order", 0)), reverse=True)[:30]
-    return jsonify(deploys=jobs, briefs=research.list_briefs(limit=8))
-
-
-# ---------------- 메모지 (구글 드라이브 allaboutdeploy 폴더) ----------------
-@app.post("/api/memo")
-def memo_save():
-    b = request.get_json(force=True) or {}
-    title, body = (b.get("title") or "").strip(), b.get("body") or ""
-    if not title:
-        return err("제목을 입력해 주세요.")
-    if not body.strip():
-        return err("본문을 입력해 주세요.")
-    if len(title) > 200 or len(body) > 200_000:
-        return err("제목 또는 본문이 너무 깁니다.")
-    if not MEMO_DIR.parent.is_dir():
-        return err(f"구글 드라이브를 찾을 수 없습니다: {MEMO_DIR.parent} (Google Drive 데스크톱 앱 실행 여부 확인)", 500)
-    MEMO_DIR.mkdir(exist_ok=True)
-    name = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", title)
-    name = re.sub(r"\s+", " ", name).strip()[:80].strip(" .") or "메모"
-    path, n = MEMO_DIR / f"{name}.md", 2
-    while path.exists():  # 덮어쓰지 않고 번호를 붙인다
-        path, n = MEMO_DIR / f"{name}_{n}.md", n + 1
-    lines = [f"# {title}", "", f"- 작성: {datetime.now():%Y-%m-%d %H:%M}"]
-    item = sources.get(b.get("item_id") or "") if b.get("item_id") else None
-    if item:
-        lines.append(f"- 콘텐츠: {item['title']} ({item['source']})")
-    lines += ["", body.rstrip(), ""]
-    path.write_text("\n".join(lines), encoding="utf-8")
-    return jsonify(path=str(path), name=path.name)
-
-
-# ---------------- TV로 보기 ----------------
-@app.post("/api/tv/cast")
-def tv_cast():
-    b = request.get_json(force=True) or {}
-    kind = b.get("kind")
-    if kind == "brief" and not research.load(b.get("id", "")):
-        return err("브리핑을 찾을 수 없습니다.", 404)
-    if kind == "item" and not sources.get(b.get("id", "")):
-        return err("콘텐츠를 찾을 수 없습니다.", 404)
-    if kind not in ("brief", "item", "board"):
-        return err("보낼 화면이 올바르지 않습니다.")
-    return jsonify(tv.cast(kind, b.get("id")))
-
-
-@app.get("/api/tv/state")
-def tv_state():
-    return jsonify(tv.state(request.remote_addr))
-
-
-@app.get("/api/tv/info")
-def tv_info():
-    return jsonify(tv.info())
-
-
-@app.post("/api/tv/setup")
-def tv_setup():
-    try:
-        tv.run_setup()
-    except RuntimeError as e:
-        return err(str(e))
-    return jsonify(ok=True)
-
-
-@app.get("/api/tv/devices")
-def tv_devices_list():
-    return jsonify(tv_devices.discover())
-
-
-@app.post("/api/tv/connect")
-def tv_connect():
-    dev = (request.get_json(force=True) or {}).get("device") or {}
-    if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", dev.get("ip", "")):
-        return err("TV IP 주소가 올바르지 않습니다 (예: 192.168.0.23).")
-    return jsonify(tv_devices.start_connect(dev))
-
-
-@app.get("/api/tv/connect/<cid>")
-def tv_connect_status(cid):
-    job = tv_devices.get_connect(cid)
-    return jsonify(job) if job else err("연결 작업을 찾을 수 없습니다.", 404)
-
-
-@app.post("/api/tv/mirror")
-def tv_mirror():
-    try:
-        tv.open_mirroring()
-    except RuntimeError as e:
-        return err(str(e))
-    return jsonify(ok=True)
-
-
 # ---------------- 홈페이지 게시 (GitHub 저장소 → Render) ----------------
 def _home_jobs(s):
     full = homepage.full_of(s)
@@ -1300,7 +1203,7 @@ if __name__ == "__main__":
     if port_in_use(PORT):
         print(f"\n[중단] {PORT} 포트에서 이미 다른 서버가 실행 중입니다. 기존 'ALLABOUTDEPLOY server' 창을 닫고 다시 실행하세요.\n")
         raise SystemExit(1)
-    print(f"ALLABOUTDEPLOY → http://127.0.0.1:{PORT}  (메모 저장: {MEMO_DIR}, 동시 업로드 {PARALLEL}개)")
+    print(f"ALLABOUTDEPLOY → http://127.0.0.1:{PORT}  (동시 업로드 {PARALLEL}개)")
     threading.Thread(target=_queue_worker, daemon=True).start()
-    # 0.0.0.0 = 같은 와이파이의 TV에서 /tv 를 열 수 있게. 다른 기기는 보기 전용 주소만 허용(guard).
+    # 0.0.0.0 = 내 Tailscale 기기(폰 · 노트북)에서 열 수 있게. 그 밖의 기기는 보기 전용 주소만 허용(guard).
     app.run(host=os.getenv("HOST", "0.0.0.0"), port=PORT, debug=False, threaded=True)

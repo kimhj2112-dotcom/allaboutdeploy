@@ -82,14 +82,8 @@ makemusic · makelong · makeshort · higsmake · trendblog 에서 만든 **음�
 기본은 ego 에 로그인된 내 계정. 다른 곳은 「배포처 · 계정」에서 주소를 등록하면 카드의 계정 선택에 나온다 → `data/accounts.json`.
 주소는 그 플랫폼 도메인 + https 만 받는다 (에이전트가 들어가는 곳이라서). 처음 실행 때 makeshort · higsmake 에 저장해 둔 업로드 주소를 가져온다.
 
-## TV로 보기
-오른쪽 위 📺 아이콘 (또는 상세 화면 · 브리핑 · 배포 기록의 TV 버튼). writebase 와 같은 방식:
-같은 와이파이/핫스팟의 TV 검색 → 삼성 TV 는 자동으로 인터넷 앱에서 `/tv` 를 연다 (처음 한 번 TV 에서 '허용'). 다른 TV 는 `http://<노트북 IP>:8780/tv` 를 한 번 열어 두면 된다.
-보낼 화면: **배포 브리핑 · 콘텐츠 미리보기 · 배포 현황판**. '공용 네트워크'로 막히면 「이 네트워크에서 TV 접속 허용」(관리자 승인, `tv-setup.ps1`).
-서버는 0.0.0.0 에서 듣지만 **다른 기기는 보기 전용 주소만** 쓸 수 있다 (업로드 · 메모 · 폴더 열기는 이 PC 에서만).
-
-## 메모지
-오른쪽 아래 노란 메모지 (머리줄을 끌어 좌우 이동, 접기). 저장하면 **`G:\내 드라이브\allaboutdeploy\<제목>.md`** (폴더가 없으면 만든다, 같은 제목은 번호를 붙임). 「지금 고른 콘텐츠 함께 적기」를 켜면 콘텐츠 이름이 같이 적힌다.
+## 다른 기기에서 열기
+서버는 0.0.0.0 에서 듣는다. 이 PC 와 내 Tailscale 기기(폰 · 노트북)는 전체를 쓰고, 그 밖의 기기는 **보기 전용 주소만** 쓸 수 있다 (업로드 · 폴더 열기는 안 됨).
 
 ## 업로드 스킬 (uploadskill)
 
@@ -110,7 +104,6 @@ makemusic · makelong · makeshort · higsmake · trendblog 에서 만든 **음�
 | `GEMINI_API_KEY` | (사용자 환경변수) | 웹 · 유튜브 조사 |
 | `ANTHROPIC_API_KEY` | | Claude 통합. 없으면 제미나이가 통합 |
 | `EGO_CDP_URL` | `http://127.0.0.1:9222` | meta.ai 검색용 ego 창 |
-| `MEMO_DIR` | `G:\내 드라이브\allaboutdeploy` | |
 | `ALLABOUT_MODE` | (비움) | 비우면 배포 에이전트가 명령마다 Paseo 앱에서 허가를 묻는다. `auto` 면 묻지 않음 |
 | `ALLABOUT_PARALLEL` | 2 | 동시에 돌릴 배포 에이전트 수 |
 | `ALLABOUT_DRYRUN` | (비움) | `1` 이면 시험 모드: 대기열 · 진행 표시만 돌고 에이전트는 실행하지 않음 (`python tools/deploy_log.py <작업ID> --status ready --note "..."` 로 상태를 바꿔 볼 수 있음) |
@@ -124,13 +117,12 @@ app.py            서버 · API
 sources.py        작업실 결과 읽기 (makemusic: 드라이브 music, makelong: videos/, makeshort·higsmake: shorts/, trendblog: posts/)
 platforms.py      배포처 목록 · 사전 준비 안내 · 계정 주소 검사
 research.py       제미나이 · 메타 AI · Claude → 배포 브리핑
-tv.py tv_devices.py tv-setup.ps1   TV로 보기 (writebase 에서 가져옴)
 prompts/deploy.md 배포 에이전트 지시서 ← 올리는 방식을 바꾸려면 여기
 tools/deploy_log.py  에이전트가 진행 상태를 남기는 도구
 thumbgen.py          자동 썸네일 그리기 (에이전트 도구 · 사이트의 수정 창이 같이 씀)
 tools/make_thumb.py  썸네일 에이전트가 배경 + 문구 → 크기별 썸네일을 만드는 도구
 prompts/thumb.md     썸네일 에이전트 지시서 (리눅스 · 크롬)
 skills/uploadskill/  크롬판 업로드 스킬 (리눅스) (data/status/<작업ID>.json 에만 씀 → 서버 기록과 겹쳐 쓰지 않음)
-static/           index.html · app.js · style.css · tv.html · tv.js
+static/           index.html · app.js · style.css · thumb.js · homepage.js
 data/             accounts · deploys · status · briefs · packages (git 제외)
 ```

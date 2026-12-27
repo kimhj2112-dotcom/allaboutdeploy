@@ -6,6 +6,7 @@
 배포처: platforms.py (유튜브 · 네이버/구글 블로그 · 틱톡 · 인스타 · 페북 · 스레드 · 메일 · 멜론 · 플레이스토어 · 쿠팡 …)
 정보 수집: research.py (제미나이 웹/유튜브 + ego 브라우저 메타 AI → Claude 통합)
 """
+import ipaddress
 import json
 import os
 import re
@@ -100,9 +101,22 @@ def err(msg, code=400):
 REMOTE_OK = re.compile(r"^/(tv|tv\.js|style\.css|favicon\.ico|api/tv/state|api/board|api/research/[0-9-a-f]+|api/item|media/.+|thumbs/.+)$")
 
 
+# 내 Tailscale 기기(폰 · 노트북)는 이 PC와 똑같이 전체를 쓸 수 있다. 같은 와이파이의 다른 기기는 여전히 보기 전용.
+TAILSCALE_NETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+
+def is_tailscale(addr):
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    return any(ip in net for net in TAILSCALE_NETS)
+
+
 @app.before_request
 def guard():
-    if not tv.is_local(request.remote_addr) and not REMOTE_OK.match(request.path):
+    addr = request.remote_addr
+    if not (tv.is_local(addr) or is_tailscale(addr)) and not REMOTE_OK.match(request.path):
         return err("이 PC에서만 쓸 수 있습니다.", 403)
 
 

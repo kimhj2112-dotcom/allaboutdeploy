@@ -766,7 +766,7 @@ def _thumb_job(item, slots, batch, names="", review=False, note=""):
             "log": [f"{datetime.now():%H:%M} {first}"] + ([f"{datetime.now():%H:%M} 요청: {note}"] if note else [])}
 
 
-def _make_jobs(item, targets, finish, privacy, auto_thumb=False, review=True):
+def _make_jobs(item, targets, finish, privacy, auto_thumb=False, review=False):
     """targets: [{"platform", "account"}] → 플랫폼마다 작업 하나. 에이전트 작업은 대기열로."""
     batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     finish_label = "끝까지 게시" if finish == "publish" else "게시 직전에 멈춤"
@@ -835,7 +835,7 @@ def deploy_batch():
         return err("콘텐츠를 찾을 수 없습니다.", 404)
     try:
         batch, jobs = _make_jobs(item, b.get("targets") or [], b.get("finish"), b.get("privacy"), bool(b.get("auto_thumb")),
-                                 b.get("thumb_review", True) is not False)
+                                 bool(b.get("thumb_review")))
     except ValueError as e:
         return err(str(e))
     return jsonify(batch=batch, deploys=jobs, parallel=PARALLEL), 201

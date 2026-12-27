@@ -200,7 +200,7 @@ function renderDetail() {
         <label>마무리 <select id="bulkFinish"><option value="publish" selected>끝까지 게시</option><option value="stop">게시 직전에 멈춤</option></select></label>
         <label>유튜브 공개 범위 <select id="bulkPrivacy"><option value="public" selected>공개</option><option value="unlisted">일부 공개</option><option value="private">비공개</option></select></label>
         ${CONFIG.auto_thumb ? `<label class="check" title="templitselec 참고 자료로 템플릿을 고르고, 크롬의 제미나이 · 메타 AI 로 배경을 만들어 썸네일을 붙인 뒤 올립니다"><input type="checkbox" id="bulkThumb" ${current.custom_thumb ? "" : "checked"}> 🎨 썸네일 자동 제작 후 올리기${current.custom_thumb ? " (직접 만든 썸네일은 그대로 둠)" : ""}</label>
-        <label class="check" title="썸네일이 만들어지면 멈추고, 확인 · 수정 · 다시 만들기를 고른 뒤 올립니다"><input type="checkbox" id="bulkThumbReview" checked> 👀 썸네일 확인 후 올리기</label>` : ""}
+        <label class="check" title="썸네일이 만들어지면 멈추고, 확인 · 수정 · 다시 만들기를 고른 뒤 올립니다"><input type="checkbox" id="bulkThumbReview"> 👀 썸네일 확인 후 올리기 (켜면 썸네일을 보고 「이대로 올리기」를 눌러야 시작)</label>` : ""}
         <span class="hint">에이전트 업로드는 동시에 <b id="parallelN">2</b>개씩 진행되고, 나머지는 대기열에서 차례를 기다립니다.</span>
       </div>
       <div id="progressBox"></div>

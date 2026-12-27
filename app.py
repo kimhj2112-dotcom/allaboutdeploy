@@ -625,7 +625,7 @@ def _launch(job):
         item = sources.get(job["item_id"])
         if item:
             pkg = build_package(item, job["platform"], job.get("target", ""))
-            pkg["privacy"] = job.get("privacy", "private")
+            pkg["privacy"] = job.get("privacy", "public")
             write_json(Path(job["package"]), pkg)
             thumbs_in = [f["role"] for f in pkg["files"] if f.get("custom")]
             if thumbs_in:
@@ -770,7 +770,7 @@ def _make_jobs(item, targets, finish, privacy, auto_thumb=False, review=True):
     """targets: [{"platform", "account"}] → 플랫폼마다 작업 하나. 에이전트 작업은 대기열로."""
     batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     finish_label = "끝까지 게시" if finish == "publish" else "게시 직전에 멈춤"
-    privacy = privacy if privacy in ("private", "unlisted", "public") else "private"
+    privacy = privacy if privacy in ("private", "unlisted", "public") else "public"
     current = all_deploys()
     acc = accounts()
     new, seen = [], set()

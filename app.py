@@ -68,8 +68,9 @@ def pick_browser(text):
 BROWSER_NAME = "ego 브라우저" if AGENT_BROWSER == "ego" else "크롬"
 # 썸네일 자동 제작(크롬 → 메타 AI · 제미나이)은 Claude in Chrome 을 쓰는 PC에서만
 AUTO_THUMB = AGENT_BROWSER == "chrome"
-# 처음에 체크해 둘 배포처 — 리눅스 PC는 네이버 · 인스타 · 스레드, 윈도우는 비움(= 에이전트 자동인 곳 모두)
-DEFAULT_TARGETS = [x for x in os.getenv("ALLABOUT_DEFAULT_TARGETS", "" if os.name == "nt" else "naver_blog,instagram,threads").split(",") if x]
+# 처음에 체크해 둘 배포처 — 리눅스 PC는 구글 블로그 · 인스타 · 스레드, 윈도우는 비움(= 에이전트 자동인 곳 모두)
+# 네이버 블로그는 Claude in Chrome 이 blog.naver.com 을 열지 못해(2026-12-25 · 12-27 · 12-30 확인) 기본에서 뺐다 — 카드에서 직접 체크하면 시도한다
+DEFAULT_TARGETS = [x for x in os.getenv("ALLABOUT_DEFAULT_TARGETS", "" if os.name == "nt" else "blogger,instagram,threads").split(",") if x]
 MODE = os.getenv("ALLABOUT_MODE", "")  # 비우면 에이전트가 명령마다 Paseo 앱에서 허가를 묻는다. auto 면 묻지 않음
 COUPANG_NOTICE = "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
 lock = threading.Lock()

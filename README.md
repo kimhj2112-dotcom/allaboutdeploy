@@ -52,7 +52,9 @@ makemusic · makelong · makeshort · higsmake · trendblog 에서 만든 **음�
 
 ## 리눅스 PC: 크롬으로 배포 + 썸네일 자동 제작
 윈도우 노트북은 그대로 ego 브라우저를 쓰고, 리눅스 PC(`os.name != "nt"`, 또는 `AGENT_BROWSER=chrome`)는 아래처럼 동작한다.
-- **배포 에이전트** → Claude in Chrome(로그인된 내 크롬). 처음 체크되는 곳은 **네이버 블로그 · 인스타그램 · 스레드** (`ALLABOUT_DEFAULT_TARGETS` 로 바꿈).
+- **배포 에이전트** → Claude in Chrome(로그인된 내 크롬). 처음 체크되는 곳은 **구글 블로그 · 인스타그램 · 스레드** (`ALLABOUT_DEFAULT_TARGETS` 로 바꿈).
+  네이버 블로그는 크롬 확장이 blog.naver.com 을 열지 못해(「Claude cannot access this site」) 기본에서 뺐다 — 직접 체크하면 시도하고, 막히면 「실패」로 끝나니 직접 올린다.
+  인스타그램 · 스레드는 크롬에서 한 번 로그인해 두어야 한다(에이전트는 비밀번호를 넣지 않는다 → 「로그인 필요」).
   빠른 작업 방식은 저장소 안의 `skills/uploadskill/`(크롬판 SKILL.md + references/naver_blog · instagram · threads) — 에이전트가 올릴 때마다 고친다.
 - **🎨 썸네일 자동 제작 후 올리기** (② 아래 체크, 기본 켜짐): 배포 작업들보다 먼저 썸네일 작업 하나가 돈다 (`prompts/thumb.md`).
   1. templitselec(`~/templitselec`) 참고 자료로 템플릿 · 구성 · 문구 · 색을 고른다

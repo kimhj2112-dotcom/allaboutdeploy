@@ -35,6 +35,10 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
 .btn.accent:hover { background: #e94c21; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
 .btn.ghost:hover { background: var(--ink); color: #fff; }
+.btn.nano { display: inline-flex; align-items: center; gap: 6px; background: #fff3b8; color: var(--ink); border: 1px solid var(--ink); }
+.btn.nano:hover { background: #ffe36b; }
+.btn.nano[hidden] { display: none; }
+.btn.nano svg { width: 18px; height: 18px; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
 .icon-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 700; font-size: 13px; }
 .icon-btn svg { width: 20px; height: 20px; }

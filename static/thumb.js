@@ -612,6 +612,11 @@ function wireInputs() {
   $("#tbDownload").addEventListener("click", downloadThumb);
   $("#tbNew").addEventListener("click", () => { if (confirm("지금 캔버스를 지우고 새로 시작할까요?")) startFresh(); });
   $("#tbGenBtn").addEventListener("click", genBg);
+  const nano = $("#tbNano");
+  nano.hidden = !CONFIG.auto_thumb;
+  nano.innerHTML = `${NANO_ICON} 나노바나나3 자동 제작`;
+  // 정사각은 자동 제작 크기에 없어서 비워 보낸다 → 콘텐츠에 맞는 크기로
+  nano.addEventListener("click", () => startNano(TB.item, nano, { youtube: ["thumb:youtube"], shorts: ["cover"], portrait: ["feed"], blog: ["thumb:blog"] }[TB.preset]));
   $("#tbIdeasBtn").addEventListener("click", startIdeas);
   $("#tbFrameBg").addEventListener("click", () => grabFrame("bg"));
   $("#tbFrameLayer").addEventListener("click", () => grabFrame("layer"));

@@ -166,6 +166,7 @@ function renderDetail() {
             ${i.folder ? `<button class="btn ghost small" data-act="folder" type="button">📂 파일 폴더 열기</button>` : ""}
             ${i.site_url || i.site ? `<a class="btn ghost small" href="${esc(i.site_url || i.site)}" target="_blank" rel="noopener">만든 사이트 열기 ↗</a>` : ""}
             ${i.body ? `<button class="btn ghost small" data-act="copybody" type="button">본문 복사</button>` : ""}
+            ${CONFIG.auto_thumb ? `<button class="btn nano small" data-act="nano" type="button" title="내용을 읽고 나노바나나3(제미나이 웹 · 무료)로 썸네일을 자동으로 만들어 붙입니다 (몇 분)">${NANO_ICON} 나노바나나3 자동 제작</button>` : ""}
             <button class="btn accent small" data-act="thumb" type="button">🎨 썸네일 ${i.custom_thumb ? "고치기" : "만들기"}</button>
             ${i.custom_thumb || CONFIG.auto_thumb ? `<button class="btn ghost small" data-act="autothumb" type="button" title="자동 썸네일의 문구 · 배경 이미지를 고치거나 AI로 다시 만들기">✏️ 썸네일 문구 · 이미지 수정</button>` : ""}
             ${i.source === "custom" ? `<button class="btn ghost small" data-act="delcustom" type="button">삭제</button>` : ""}
@@ -233,6 +234,7 @@ $("#detail").addEventListener("click", async (e) => {
   const act = b.dataset.act;
   if (act === "folder") return postJSON("/api/open-folder", { id: current.id }).then(() => toast("탐색기에서 폴더를 열었습니다")).catch((x) => toast(x.message));
   if (act === "copybody") return copy(current.body, "본문을 복사했습니다");
+  if (act === "nano") return startNano(current, b);
   if (act === "thumb") return showTab("thumbs");
   if (act === "autothumb") return openAutoThumb(current.id);
   if (act === "delcustom") {
@@ -685,6 +687,23 @@ $("#channelForm").addEventListener("submit", async (e) => {
 const AT_LAYOUTS = { big_left: "큰 글자 왼쪽", center_impact: "가운데 한 방", number: "큰 숫자 강조", news_bar: "아래 자막바", minimal: "깔끔한 블로그형", vertical_cover: "세로 위아래 글자" };
 const AT_SLOT = { thumb: "대표 썸네일 (가로)", feed: "인스타 · 스레드 4:5", cover: "숏폼 · 릴스 커버 9:16" };
 const AT = { itemId: "", data: null, upload: "" };
+
+/* 🍌 나노바나나3 원클릭 — 내용을 읽고 배경 · 문구 · 크기까지 자동 (상세 화면 · 썸네일 제작 탭이 같이 씀) */
+const NANO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5c.3 7.6 5 12.6 14.5 12.9.9 0 1.3 1.1.6 1.7C13.500 23.200 2.600 19 3 4.200c0-1 1.900-1.500 2-.7z" fill="#ffd21f" stroke="#12172b" stroke-width="1.500" stroke-linejoin="round"/><path d="M17 2l1.100 2.900L21 6l-2.900 1.100L17 10l-1.100-2.900L13 6l2.900-1.100z" fill="#ff5b2e"/></svg>`;
+async function startNano(item, btn, slots) {
+  if (!item) return toast("콘텐츠를 먼저 골라 주세요");
+  if (item.custom_thumb && !confirm("지금 붙어 있는 썸네일을 나노바나나3로 새로 만든 것으로 바꿀까요?\n(이전 썸네일은 「저장한 썸네일」에 남습니다)")) return;
+  btn.disabled = true;
+  try {
+    await postJSON("/api/autothumb/redo", { item_id: item.id, engine: "nano3", slots });
+    toast("🍌 나노바나나3로 썸네일을 만듭니다 — 상세 화면의 진행 상황에 표시됩니다 (몇 분)");
+    if (current && current.id === item.id) loadProgress();
+  } catch (x) {
+    toast(x.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 async function openAutoThumb(itemId, focusRedo) {
   AT.itemId = itemId; AT.upload = "";

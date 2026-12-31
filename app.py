@@ -643,6 +643,14 @@ def thumb_slots(item, plats):
     return [w for w in want if w.split(":")[0] not in custom]
 
 
+# 🍌 나노바나나3 원클릭 제작: 붙은 썸네일이 없을 때 콘텐츠 종류로 정하는 크기
+NANO_SLOTS = {"short": ["cover"], "longform": ["thumb:youtube"], "music": ["thumb:youtube", "feed"]}
+THUMB_ENGINES = {
+    "": "(지정 없음 — 2번의 순서대로)",
+    "nano3": "**나노바나나3 (Nano Banana 3)** — 사용자가 🍌 버튼을 눌렀다. 2번의 「🍌 나노바나나3로 만들 때」를 따른다",
+}
+
+
 def _fill(prompt, values):
     for k, v in values.items():
         prompt = prompt.replace("{{" + k + "}}", str(v))
@@ -681,7 +689,8 @@ def _launch(job):
         prompt = _fill(pick_browser((ROOT / "prompts" / "thumb.md").read_text(encoding="utf-8")), {
             "JOB_ID": job["id"], "ITEM_ID": job["item_id"], "PACKAGE": job["package"], "SLOTS": ",".join(job["slots"]),
             "TARGETS": job.get("targets_label", "") or "(없음 — 썸네일만 다시 만들기)", "WORK_DIR": work, "TEMPLIT": thumbs.TEMPLIT,
-            "USER_NOTE": job.get("redo_note") or "(없음)", "PREV": job.get("prev_design") or "(첫 제작)"})
+            "USER_NOTE": job.get("redo_note") or "(없음)", "PREV": job.get("prev_design") or "(첫 제작)",
+            "ENGINE": THUMB_ENGINES.get(job.get("engine") or "", THUMB_ENGINES[""])})
     else:
         prompt = _fill(pick_browser((ROOT / "prompts" / "deploy.md").read_text(encoding="utf-8")), {
             "JOB_ID": job["id"], "PLATFORM": job["platform"], "PLATFORM_NAME": p["name"], "TARGET_URL": job["target"],
@@ -784,7 +793,10 @@ def deploys():
                    mode=MODE or "default")
 
 
-def _thumb_job(item, slots, batch, names="", review=False, note=""):
+THUMB_FINISH = {"": "크롬 · 메타 AI · 제미나이", "nano3": "🍌 나노바나나3 (제미나이 웹 · 무료)"}
+
+
+def _thumb_job(item, slots, batch, names="", review=False, note="", engine=""):
     """썸네일 자동 제작 작업 하나 (배포 묶음의 맨 앞, 또는 「AI로 다시 만들기」 단독)."""
     tid = f"{batch}-th"
     pkg_path = PACKAGES / f"{tid}.json"
@@ -793,7 +805,7 @@ def _thumb_job(item, slots, batch, names="", review=False, note=""):
                           "slots": slots})
     first = f"썸네일을 먼저 만들고{' 확인을 받은 뒤' if review else ''} {names}에 올립니다" if names else "썸네일만 다시 만듭니다"
     return {"id": tid, "batch": batch, "order": -1, "item_id": item["id"], "title": item["title"], "platform": THUMB_PLATFORM,
-            "platform_name": "🎨 썸네일 자동 제작", "mode": "thumb", "finish": "크롬 · 메타 AI · 제미나이",
+            "platform_name": "🎨 썸네일 자동 제작", "mode": "thumb", "finish": THUMB_FINISH[engine], "engine": engine,
             "target": " · ".join(slots), "slots": slots, "targets_label": names, "package": str(pkg_path), "review": review,
             "redo_note": note, "prev_design": _prev_design(item["id"]),
             "created": datetime.now().isoformat(timespec="seconds"), "status": "queued",
@@ -1055,6 +1067,7 @@ def autothumb_redo():
     if not AUTO_THUMB:
         return err("AI 썸네일 제작은 크롬을 쓰는 PC(리눅스)에서만 됩니다.")
     note = (b.get("note") or "").strip()[:500]
+    engine = "nano3" if b.get("engine") == "nano3" else ""  # 🍌 나노바나나3 버튼
     _, _, sizes = _auto_state(item["id"])
     job = (_thumb_jobs(item["id"]) or [None])[-1]
     if job and job["status"] in ACTIVE:
@@ -1066,13 +1079,15 @@ def autothumb_redo():
                 (STATUS_DIR / f"{job['id']}.json").unlink()
             except OSError:
                 pass
-            _update_job(job["id"], status="queued", approved=False, agent_id="", redo_note=note, prev_design=_prev_design(item["id"]),
-                        attempt=job.get("attempt", 1) + 1, note="AI로 다시 만들기" + (f" — 요청: {note}" if note else ""))
+            _update_job(job["id"], status="queued", approved=False, agent_id="", redo_note=note,
+                        engine=engine, finish=THUMB_FINISH[engine], prev_design=_prev_design(item["id"]),
+                        attempt=job.get("attempt", 1) + 1, note=("🍌 나노바나나3로 다시 만들기" if engine else "AI로 다시 만들기") + (f" — 요청: {note}" if note else ""))
             _wake.set()
             return jsonify(job_id=job["id"], reused=True)
     batch = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
-    slots = thumbgen.parse_slots(b.get("slots") or sizes or (job or {}).get("slots") or ["thumb:blog"])
-    th = _thumb_job(item, slots, batch, note=note)
+    default = NANO_SLOTS.get(item["kind"], ["thumb:blog", "feed"]) if engine else ["thumb:blog"]
+    slots = thumbgen.parse_slots(b.get("slots") or sizes or (job or {}).get("slots") or default)
+    th = _thumb_job(item, slots, batch, note=note, engine=engine)
     with lock:
         jobs = read_json(DEPLOYS, [])
         jobs.append(th)
